@@ -1,0 +1,232 @@
+"use client";
+
+import { useState, useSyncExternalStore } from "react";
+import { advanceOrder, useOrders, type StoredOrder } from "@/lib/order-store";
+import { ClipboardList, Flame, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { menu, type MenuItem } from "@/lib/menu";
+import { seatedWithoutOrder, servedToday, topItemsToday } from "@/lib/orders";
+
+type Order = StoredOrder;
+type OrderStatus = "new" | "preparing" | "ready";
+
+const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+const LATE_AFTER_MIN = 10;
+
+// Minute-resolution clock so "Late" badges appear while the page is open.
+// Server snapshot is 0, so no badge is rendered on the server.
+const subscribeClock = (cb: () => void) => {
+  const t = setInterval(cb, 15_000);
+  return () => clearInterval(t);
+};
+const clockNow = () => Math.floor(Date.now() / 60_000) * 60_000;
+const clockServer = () => 0;
+
+const byId = new Map(menu.map((m) => [m.id, m]));
+
+type Section = "Overview" | "Live orders" | "Menu" | "Tables";
+const nav: { name: Section; icon: LucideIcon }[] = [
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "Live orders", icon: Flame },
+  { name: "Menu", icon: UtensilsCrossed },
+  { name: "Tables", icon: Table2 },
+];
+
+const columns: { status: OrderStatus; title: string; action: string | null; dot: string }[] = [
+  { status: "new", title: "New", action: "Start preparing", dot: "bg-[#B5502A]" },
+  { status: "preparing", title: "Preparing", action: "Mark ready", dot: "bg-amber-500" },
+  { status: "ready", title: "Ready", action: "Mark served", dot: "bg-emerald-600" },
+];
+
+function orderTotal(o: Order) {
+  return o.items.reduce((s, i) => s + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0);
+}
+
+function Thumb({ item, className }: { item: MenuItem; className: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className={`shrink-0 overflow-hidden bg-[#E9DFC9] ${className}`}>
+      {failed || !item.image ? (
+        <div className="flex size-full items-center justify-center text-2xl">{item.emoji}</div>
+      ) : (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={item.image} alt={item.name} onError={() => setFailed(true)} className="size-full object-cover" />
+      )}
+    </div>
+  );
+}
+
+function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="rounded-3xl bg-white p-5 shadow-sm">
+      <p className="text-sm font-medium text-[#1B2F2A]/60">{label}</p>
+      <p className="mt-2 text-3xl font-bold tracking-tight">{value}</p>
+      <p className="mt-1 text-xs text-[#1B2F2A]/50">{hint}</p>
+    </div>
+  );
+}
+
+function OrderCard({ order, action, late, onAdvance }: { order: Order; action: string; late: boolean; onAdvance: () => void }) {
+  return (
+    <li className="rounded-3xl bg-white p-4 shadow-sm">
+      <div className="flex items-center justify-between">
+        <span className="rounded-full bg-[#1B2F2A] px-3 py-1 text-sm font-semibold text-[#F5EFE2]">
+          Table {order.table}
+        </span>
+        <span className="flex items-center gap-2 text-xs font-medium text-[#1B2F2A]/60">
+          {late && (
+            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">Late</span>
+          )}
+          {order.time}
+        </span>
+      </div>
+      <ul className="mt-3 space-y-1 text-sm">
+        {order.items.map((i) => (
+          <li key={i.menuId} className="flex gap-2">
+            <span className="w-6 font-semibold tabular-nums text-[#B5502A]">{i.qty}×</span>
+            <span>{byId.get(i.menuId)?.name}</span>
+          </li>
+        ))}
+      </ul>
+      {order.note && (
+        <p className="mt-3 rounded-2xl bg-[#F5EFE2] px-3 py-2 text-xs leading-snug">
+          <span className="font-semibold">Note: </span>
+          {order.note}
+        </p>
+      )}
+      <div className="mt-3 flex items-center justify-between text-xs text-[#1B2F2A]/60">
+        <span>{order.items.reduce((s, i) => s + i.qty, 0)} items</span>
+        <span className="font-semibold text-[#1B2F2A]">{inr(orderTotal(order))}</span>
+      </div>
+      <Button
+        onClick={onAdvance}
+        className="mt-3 h-10 w-full rounded-full bg-[#B5502A] text-sm font-semibold text-white hover:bg-[#9d4423]"
+      >
+        {action}
+      </Button>
+    </li>
+  );
+}
+
+export function DashboardView() {
+  const [section, setSection] = useState<Section>("Overview");
+  const all = useOrders();
+  const orders = (all ?? []).filter((o) => o.status !== "served");
+  const servedOrders = (all ?? []).filter((o) => o.status === "served");
+  const now = useSyncExternalStore(subscribeClock, clockNow, clockServer);
+  const waitedMin = (o: Order) => (now ? (now - o.createdAt) / 60_000 : 0);
+
+
+  const liveTotal = orders.reduce((s, o) => s + orderTotal(o), 0);
+  const orderCount = servedToday.orders + servedOrders.length + orders.length;
+  const sales = servedToday.sales + servedOrders.reduce((s, o) => s + orderTotal(o), 0) + liveTotal;
+  const averageOrder = Math.round(sales / orderCount);
+  const activeTables = new Set([...orders.map((o) => o.table), ...seatedWithoutOrder]).size;
+  // Earlier sales plus every order in state (live and served this session).
+  const sold = new Map(topItemsToday.map((t) => [t.menuId, t.sold]));
+  for (const o of [...servedOrders, ...orders])
+    for (const i of o.items) sold.set(i.menuId, (sold.get(i.menuId) ?? 0) + i.qty);
+  const topItems = [...sold]
+    .flatMap(([menuId, n]) => {
+      const item = byId.get(menuId);
+      return item ? [{ item, sold: n }] : [];
+    })
+    .sort((a, b) => b.sold - a.sold)
+    .slice(0, 5);
+  const maxSold = Math.max(...topItems.map((t) => t.sold));
+
+  return (
+    <div className="flex min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
+      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-[#1B2F2A] p-5 text-[#F5EFE2]">
+        <div className="px-2 pb-8 pt-2">
+          <p className="font-heading text-2xl font-bold">Saffron Table</p>
+          <p className="text-xs text-[#F5EFE2]/60">Staff dashboard</p>
+        </div>
+        <nav className="space-y-1">
+          {nav.map(({ name, icon: Icon }) => (
+            <button
+              key={name}
+              onClick={() => setSection(name)}
+              className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${
+                section === name ? "bg-[#F5EFE2] text-[#1B2F2A]" : "text-[#F5EFE2]/75 hover:bg-white/10"
+              }`}
+            >
+              <Icon className="size-4" />
+              {name}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="min-w-0 flex-1 p-8">
+        <header className="mb-6 flex items-end justify-between">
+          <h1 className="font-heading text-3xl font-bold">{section}</h1>
+          <p className="text-sm text-[#1B2F2A]/60">Sample data · no database yet</p>
+        </header>
+
+        {section !== "Overview" ? (
+          <div className="flex h-96 flex-col items-center justify-center rounded-3xl bg-white text-center shadow-sm">
+            <ClipboardList className="size-10 text-[#B5502A]" />
+            <p className="mt-3 text-xl font-semibold">Coming soon</p>
+            <p className="mt-1 text-sm text-[#1B2F2A]/60">{section} isn&apos;t built yet.</p>
+          </div>
+        ) : (
+          <>
+            <section className="grid grid-cols-4 gap-4">
+              <Stat label="Today's sales" value={inr(sales)} hint="Served + live orders" />
+              <Stat label="Orders" value={String(orderCount)} hint={`${orders.length} live right now`} />
+              <Stat label="Average order" value={inr(averageOrder)} hint="Sales ÷ orders" />
+              <Stat label="Active tables" value={String(activeTables)} hint="Seated or with a live order" />
+            </section>
+
+            <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] gap-6">
+              <section className="grid grid-cols-3 gap-4">
+                {columns.map((col) => {
+                  const list = orders.filter((o) => o.status === col.status).sort((a, b) => a.createdAt - b.createdAt); // oldest first
+                  return (
+                    <div key={col.status} className="rounded-[28px] bg-[#E9DFC9]/60 p-3">
+                      <div className="flex items-center justify-between px-2 pb-3 pt-1">
+                        <h2 className="flex items-center gap-2 text-sm font-semibold">
+                          <span className={`size-2.5 rounded-full ${col.dot}`} />
+                          {col.title}
+                        </h2>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold">{list.length}</span>
+                      </div>
+                      <ul className="space-y-3">
+                        {list.map((o) => (
+                          <OrderCard key={o.id} order={o} action={col.action!} late={waitedMin(o) > LATE_AFTER_MIN} onAdvance={() => advanceOrder(o.id)} />
+                        ))}
+                      </ul>
+                      {list.length === 0 && (
+                        <p className="px-2 py-8 text-center text-sm text-[#1B2F2A]/50">No orders</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+
+              <aside className="h-fit rounded-[28px] bg-white p-5 shadow-sm">
+                <h2 className="font-heading text-xl font-bold">Top 5 today</h2>
+                <ol className="mt-4 space-y-4">
+                  {topItems.map(({ item, sold }, idx) => (
+                    <li key={item.id} className="flex items-center gap-3">
+                      <span className="w-4 text-sm font-bold text-[#B5502A]">{idx + 1}</span>
+                      <Thumb item={item} className="size-14 rounded-2xl" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold">{item.name}</p>
+                        <div className="mt-1.5 h-1.5 rounded-full bg-[#F5EFE2]">
+                          <div className="h-full rounded-full bg-[#B5502A]" style={{ width: `${(sold / maxSold) * 100}%` }} />
+                        </div>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums">{sold}</span>
+                    </li>
+                  ))}
+                </ol>
+              </aside>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
