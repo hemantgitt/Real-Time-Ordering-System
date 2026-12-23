@@ -2,9 +2,11 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, type StoredOrder } from "@/lib/order-store";
-import { ClipboardList, Flame, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Flame, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { menu, type MenuItem } from "@/lib/menu";
+import { MenuSection } from "./menu-section";
+import { TablesSection } from "./tables-section";
 import { seatedWithoutOrder, servedToday, topItemsToday } from "@/lib/orders";
 
 type Order = StoredOrder;
@@ -66,7 +68,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint: stri
   );
 }
 
-function OrderCard({ order, action, late, onAdvance }: { order: Order; action: string; late: boolean; onAdvance: () => void }) {
+function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; action: string; late: boolean; waited: number; onAdvance: () => void }) {
   return (
     <li className="rounded-3xl bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between">
@@ -78,6 +80,7 @@ function OrderCard({ order, action, late, onAdvance }: { order: Order; action: s
             <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">Late</span>
           )}
           {order.time}
+          {waited > 0 && <span className="tabular-nums text-[#1B2F2A]/45">· {Math.round(waited)} min</span>}
         </span>
       </div>
       <ul className="mt-3 space-y-1 text-sm">
@@ -110,6 +113,8 @@ function OrderCard({ order, action, late, onAdvance }: { order: Order; action: s
 
 export function DashboardView() {
   const [section, setSection] = useState<Section>("Overview");
+  const [lateOnly, setLateOnly] = useState(false);
+  const [tableQuery, setTableQuery] = useState("");
   const all = useOrders();
   const orders = (all ?? []).filter((o) => o.status !== "served");
   const servedOrders = (all ?? []).filter((o) => o.status === "served");
@@ -134,6 +139,38 @@ export function DashboardView() {
     .sort((a, b) => b.sold - a.sold)
     .slice(0, 5);
   const maxSold = Math.max(...topItems.map((t) => t.sold));
+
+  const board = (
+    <section className="grid grid-cols-3 gap-5">
+      {columns.map((col) => {
+        const list = orders
+                    .filter((o) => o.status === col.status)
+                    .filter((o) => section !== "Live orders" || ((!lateOnly || waitedMin(o) > LATE_AFTER_MIN) && (!tableQuery || String(o.table) === tableQuery.trim())))
+                    .sort((a, b) => a.createdAt - b.createdAt); // oldest first
+        return (
+          <div key={col.status} className="rounded-[28px] bg-[#E9DFC9]/60 p-3">
+            <div className="flex items-center justify-between px-2 pb-3 pt-1">
+              <h2 className="flex items-center gap-2 text-sm font-semibold">
+                <span className={`size-2.5 rounded-full ${col.dot}`} />
+                {col.title}
+              </h2>
+              <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold">{list.length}</span>
+            </div>
+            <ul className="space-y-3">
+              {list.map((o) => (
+                <OrderCard key={o.id} order={o} action={col.action!} late={waitedMin(o) > LATE_AFTER_MIN} waited={waitedMin(o)} onAdvance={() => advanceOrder(o.id)} />
+              ))}
+            </ul>
+            {list.length === 0 && (
+              <p className="px-2 py-8 text-center text-sm text-[#1B2F2A]/50">No orders</p>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+
+  const late = orders.filter((o) => waitedMin(o) > LATE_AFTER_MIN).length;
 
   return (
     <div className="flex min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
@@ -164,12 +201,35 @@ export function DashboardView() {
           <p className="text-sm text-[#1B2F2A]/60">Sample data · no database yet</p>
         </header>
 
-        {section !== "Overview" ? (
-          <div className="flex h-96 flex-col items-center justify-center rounded-3xl bg-white text-center shadow-sm">
-            <ClipboardList className="size-10 text-[#B5502A]" />
-            <p className="mt-3 text-xl font-semibold">Coming soon</p>
-            <p className="mt-1 text-sm text-[#1B2F2A]/60">{section} isn&apos;t built yet.</p>
-          </div>
+        {section === "Live orders" ? (
+          <>
+            <div className="mb-5 flex items-center gap-3">
+              <button
+                onClick={() => setLateOnly((v) => !v)}
+                className={`h-10 rounded-full px-5 text-sm font-semibold ${
+                  lateOnly ? "bg-red-600 text-white" : "bg-white text-[#1B2F2A]/75 hover:bg-[#E9DFC9]"
+                }`}
+              >
+                Late only · {late}
+              </button>
+              <input
+                value={tableQuery}
+                onChange={(e) => setTableQuery(e.target.value.replace(/\D/g, ""))}
+                inputMode="numeric"
+                placeholder="Table no."
+                aria-label="Filter by table number"
+                className="h-10 w-32 rounded-full border border-[#1B2F2A]/15 bg-white px-4 text-sm outline-none focus:border-[#B5502A]"
+              />
+              <p className="ml-auto text-sm text-[#1B2F2A]/60">
+                {orders.length} live · oldest first · cards show minutes waiting
+              </p>
+            </div>
+            {board}
+          </>
+        ) : section === "Menu" ? (
+          <MenuSection />
+        ) : section === "Tables" ? (
+          <TablesSection orders={orders} />
         ) : (
           <>
             <section className="grid grid-cols-4 gap-4">
@@ -180,30 +240,57 @@ export function DashboardView() {
             </section>
 
             <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] gap-6">
-              <section className="grid grid-cols-3 gap-4">
-                {columns.map((col) => {
-                  const list = orders.filter((o) => o.status === col.status).sort((a, b) => a.createdAt - b.createdAt); // oldest first
-                  return (
-                    <div key={col.status} className="rounded-[28px] bg-[#E9DFC9]/60 p-3">
-                      <div className="flex items-center justify-between px-2 pb-3 pt-1">
-                        <h2 className="flex items-center gap-2 text-sm font-semibold">
+              <div className="space-y-6">
+                <section className="grid grid-cols-3 gap-4">
+                  {columns.map((col) => {
+                    const list = orders.filter((o) => o.status === col.status);
+                    return (
+                      <div key={col.status} className="rounded-3xl bg-white p-5 shadow-sm">
+                        <p className="flex items-center gap-2 text-sm font-medium text-[#1B2F2A]/70">
                           <span className={`size-2.5 rounded-full ${col.dot}`} />
                           {col.title}
-                        </h2>
-                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold">{list.length}</span>
+                        </p>
+                        <p className="mt-2 text-4xl font-bold tabular-nums">{list.length}</p>
                       </div>
-                      <ul className="space-y-3">
-                        {list.map((o) => (
-                          <OrderCard key={o.id} order={o} action={col.action!} late={waitedMin(o) > LATE_AFTER_MIN} onAdvance={() => advanceOrder(o.id)} />
+                    );
+                  })}
+                </section>
+
+                <section className="rounded-[28px] bg-white p-6 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-heading text-xl font-bold">Needs attention</h2>
+                    <button onClick={() => setSection("Live orders")} className="text-sm font-semibold text-[#B5502A] hover:underline">
+                      Open live orders →
+                    </button>
+                  </div>
+                  {(() => {
+                    const urgent = orders
+                      .filter((o) => waitedMin(o) > LATE_AFTER_MIN)
+                      .sort((a, b) => a.createdAt - b.createdAt)
+                      .slice(0, 5);
+                    if (urgent.length === 0)
+                      return <p className="py-8 text-center text-sm text-[#1B2F2A]/55">Nothing is running late.</p>;
+                    return (
+                      <ul className="mt-4 divide-y divide-[#1B2F2A]/10">
+                        {urgent.map((o) => (
+                          <li key={o.id} className="flex items-center gap-4 py-3">
+                            <span className="w-20 rounded-full bg-[#1B2F2A] px-3 py-1 text-center text-sm font-semibold text-[#F5EFE2]">
+                              Table {o.table}
+                            </span>
+                            <p className="min-w-0 flex-1 truncate text-sm">
+                              {o.items.map((i) => `${i.qty}× ${byId.get(i.menuId)?.name}`).join(", ")}
+                            </p>
+                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
+                              {Math.round(waitedMin(o))} min
+                            </span>
+                            <span className="w-24 text-right text-xs font-medium capitalize text-[#1B2F2A]/60">{o.status}</span>
+                          </li>
                         ))}
                       </ul>
-                      {list.length === 0 && (
-                        <p className="px-2 py-8 text-center text-sm text-[#1B2F2A]/50">No orders</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </section>
+                    );
+                  })()}
+                </section>
+              </div>
 
               <aside className="h-fit rounded-[28px] bg-white p-5 shadow-sm">
                 <h2 className="font-heading text-xl font-bold">Top 5 today</h2>
