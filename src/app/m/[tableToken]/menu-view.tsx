@@ -221,7 +221,13 @@ export function MenuView({ table }: { table: number }) {
       items: cartItems.map((i) => ({ menuId: i.id, qty: cart[i.id] })),
       note,
     });
+    // The menu page can stay mounted behind the order page, so reset it for the next order.
+    setCart({});
+    setNote("");
+    setCartOpen(false);
+    requestId.current = null;
     router.push(`/order/${id}`);
+    setTimeout(() => (placing.current = false), 1500); // cart is empty by then, so a double press can't repeat
   };
 
   return (
