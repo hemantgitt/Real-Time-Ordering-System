@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { OrderSkeleton } from "./order-skeleton";
 import { OrderStatusView } from "./order-status";
 
 export const metadata: Metadata = { title: "Saffron Table — Your order" };
@@ -11,7 +12,7 @@ async function Status({ params }: { params: Promise<{ orderId: string }> }) {
 
 export default function OrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F5EFE2]" />}>
+    <Suspense fallback={<OrderSkeleton />}>
       <Status params={params} />
     </Suspense>
   );

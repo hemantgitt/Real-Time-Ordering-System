@@ -6,7 +6,10 @@ import { useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, useTables, type StoredOrder } from "@/lib/order-store";
 import { Flame, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { menu, type MenuItem } from "@/lib/menu";
+import { FoodPhoto } from "@/components/food-photo";
+import { Skeleton } from "@/components/ui/skeleton";
+import { menuById } from "@/lib/menu";
+import { inr, subtotalOf } from "@/lib/pricing";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MenuSection } from "./menu-section";
 import { TablesSection } from "./tables-section";
@@ -15,7 +18,6 @@ import { topItemsToday } from "@/lib/orders";
 type Order = StoredOrder;
 type OrderStatus = "new" | "preparing" | "ready";
 
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 const LATE_AFTER_MIN = 10;
 
 // Minute-resolution clock so "Late" badges appear while the page is open.
@@ -27,7 +29,6 @@ const subscribeClock = (cb: () => void) => {
 const clockNow = () => Math.floor(Date.now() / 60_000) * 60_000;
 const clockServer = () => 0;
 
-const byId = new Map(menu.map((m) => [m.id, m]));
 
 type Section = "Overview" | "Live orders" | "Menu" | "Tables";
 // Each section has its own address, so a refresh (or a shared link) stays on the same section.
@@ -44,29 +45,15 @@ const columns: { status: OrderStatus; title: string; action: string | null; dot:
   { status: "ready", title: "Ready", action: "Mark served", dot: "bg-emerald-600" },
 ];
 
-function orderTotal(o: Order) {
-  return o.items.reduce((s, i) => s + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0);
-}
-
-function Thumb({ item, className }: { item: MenuItem; className: string }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className={`shrink-0 overflow-hidden bg-[#E9DFC9] ${className}`}>
-      {failed || !item.image ? (
-        <div className="flex size-full items-center justify-center text-2xl">{item.emoji}</div>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.image} alt={item.name} onError={() => setFailed(true)} className="size-full object-cover" />
-      )}
-    </div>
-  );
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+function Stat({ label, value, hint, loading }: { label: string; value: string; hint: string; loading?: boolean }) {
   return (
     <div className="rounded-3xl bg-white p-5 shadow-sm">
       <p className="text-sm font-medium text-[#1B2F2A]/60">{label}</p>
-      <p className="mt-2 text-3xl font-bold tracking-tight">{value}</p>
+      {loading ? (
+        <Skeleton className="mt-2 h-9 w-28" />
+      ) : (
+        <p className="mt-2 text-3xl font-bold tracking-tight">{value}</p>
+      )}
       <p className="mt-1 text-xs text-[#1B2F2A]/50">{hint}</p>
     </div>
   );
@@ -91,7 +78,7 @@ function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; a
         {order.items.map((i) => (
           <li key={i.menuId} className="flex gap-2">
             <span className="w-6 font-semibold tabular-nums text-[#B5502A]">{i.qty}×</span>
-            <span>{byId.get(i.menuId)?.name}</span>
+            <span>{menuById.get(i.menuId)?.name}</span>
           </li>
         ))}
       </ul>
@@ -103,7 +90,7 @@ function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; a
       )}
       <div className="mt-3 flex items-center justify-between text-xs text-[#1B2F2A]/60">
         <span>{order.items.reduce((s, i) => s + i.qty, 0)} items</span>
-        <span className="font-semibold text-[#1B2F2A]">{inr(orderTotal(order))}</span>
+        <span className="font-semibold text-[#1B2F2A]">{inr(subtotalOf(order.items))}</span>
       </div>
       <Button
         onClick={onAdvance}
@@ -132,7 +119,7 @@ export function DashboardView() {
   const startOfToday = now ? new Date(now).setHours(0, 0, 0, 0) : 0;
   const todayOrders = (all ?? []).filter((o) => o.createdAt >= startOfToday);
   const orderCount = todayOrders.length;
-  const sales = todayOrders.reduce((s, o) => s + orderTotal(o), 0);
+  const sales = todayOrders.reduce((s, o) => s + subtotalOf(o.items), 0);
   const averageOrder = orderCount > 0 ? Math.round(sales / orderCount) : 0;
   const activeTables = (tables ?? []).filter((t) => t.status === "occupied").length;
   // Earlier sales plus every order in state (live and served this session).
@@ -141,7 +128,7 @@ export function DashboardView() {
     for (const i of o.items) sold.set(i.menuId, (sold.get(i.menuId) ?? 0) + i.qty);
   const topItems = [...sold]
     .flatMap(([menuId, n]) => {
-      const item = byId.get(menuId);
+      const item = menuById.get(menuId);
       return item ? [{ item, sold: n }] : [];
     })
     .sort((a, b) => b.sold - a.sold)
@@ -169,7 +156,13 @@ export function DashboardView() {
                 <OrderCard key={o.id} order={o} action={col.action!} late={waitedMin(o) > LATE_AFTER_MIN} waited={waitedMin(o)} onAdvance={() => advanceOrder(o.id)} />
               ))}
             </ul>
-            {list.length === 0 && (
+            {all === null && (
+              <div className="space-y-3" aria-busy="true" aria-label="Loading orders">
+                <Skeleton className="h-40 rounded-3xl bg-white" />
+                <Skeleton className="h-32 rounded-3xl bg-white" />
+              </div>
+            )}
+            {all !== null && list.length === 0 && (
               <p className="px-2 py-8 text-center text-sm text-[#1B2F2A]/50">No orders</p>
             )}
           </div>
@@ -258,10 +251,10 @@ export function DashboardView() {
         ) : (
           <>
             <section className="grid grid-cols-4 gap-4">
-              <Stat label="Today's sales" value={inr(sales)} hint="Orders placed since midnight" />
-              <Stat label="Orders" value={String(orderCount)} hint={`${orders.length} still in progress`} />
-              <Stat label="Average order" value={inr(averageOrder)} hint={orderCount > 0 ? "Sales ÷ orders today" : "No orders yet today"} />
-              <Stat label="Active tables" value={String(activeTables)} hint="Guests seated, billing not done" />
+              <Stat loading={all === null} label="Today's sales" value={inr(sales)} hint="Orders placed since midnight" />
+              <Stat loading={all === null} label="Orders" value={String(orderCount)} hint={`${orders.length} still in progress`} />
+              <Stat loading={all === null} label="Average order" value={inr(averageOrder)} hint={orderCount > 0 ? "Sales ÷ orders today" : "No orders yet today"} />
+              <Stat loading={tables === null} label="Active tables" value={String(activeTables)} hint="Guests seated, billing not done" />
             </section>
 
             <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] gap-6">
@@ -303,7 +296,7 @@ export function DashboardView() {
                               Table {o.table}
                             </span>
                             <p className="min-w-0 flex-1 truncate text-sm">
-                              {o.items.map((i) => `${i.qty}× ${byId.get(i.menuId)?.name}`).join(", ")}
+                              {o.items.map((i) => `${i.qty}× ${menuById.get(i.menuId)?.name}`).join(", ")}
                             </p>
                             <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-xs font-semibold text-red-700">
                               {Math.round(waitedMin(o))} min
@@ -323,7 +316,7 @@ export function DashboardView() {
                   {topItems.map(({ item, sold }, idx) => (
                     <li key={item.id} className="flex items-center gap-3">
                       <span className="w-4 text-sm font-bold text-[#B5502A]">{idx + 1}</span>
-                      <Thumb item={item} className="size-14 rounded-2xl" />
+                      <FoodPhoto item={item} className="size-14 rounded-2xl" letterClass="text-xl" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{item.name}</p>
                         <div className="mt-1.5 h-1.5 rounded-full bg-[#F5EFE2]">

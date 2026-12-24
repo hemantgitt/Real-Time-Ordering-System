@@ -11,14 +11,19 @@ export type ApiOrder = {
   status: "new" | "preparing" | "ready" | "served";
 };
 
-type Row = Awaited<ReturnType<typeof loadOne>>;
+type OrderRow = {
+  id: string;
+  table: number;
+  createdAt: Date;
+  note: string | null;
+  status: ApiOrder["status"];
+  items: { menuItemId: string; qty: number }[];
+};
 
-const include = { items: true, tableRef: true } as const;
-const loadOne = (id: string) => db.order.findUnique({ where: { id }, include });
-
-export function toApi(o: NonNullable<Row>, withToken = false): ApiOrder {
+/** Pass the table's token only when the person looking is the one who placed the order. */
+export function toApi(o: OrderRow, tableToken?: string): ApiOrder {
   return {
-    ...(withToken ? { tableToken: o.tableRef.token } : {}),
+    ...(tableToken ? { tableToken } : {}),
     id: o.id,
     table: o.table,
     createdAt: o.createdAt.getTime(),
@@ -32,15 +37,15 @@ export function toApi(o: NonNullable<Row>, withToken = false): ApiOrder {
 export async function listOrders(): Promise<ApiOrder[]> {
   const rows = await db.order.findMany({
     where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
-    include,
+    include: { items: true },
     orderBy: { createdAt: "asc" },
   });
   return rows.map((o) => toApi(o));
 }
 
 export const getOrder = async (id: string) => {
-  const o = await loadOne(id);
-  return o ? toApi(o, true) : null;
+  const o = await db.order.findUnique({ where: { id }, include: { items: true, tableRef: true } });
+  return o ? toApi(o, o.tableRef.token) : null;
 };
 
 /**

@@ -2,25 +2,10 @@
 
 import { useState } from "react";
 import { Clock, Flame } from "lucide-react";
-import { categories, menu, type Category, type MenuItem } from "@/lib/menu";
-
-const inr = (n: number) => `₹${n.toLocaleString("en-IN")}`;
-
-function Photo({ item }: { item: MenuItem }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="aspect-[4/3] w-full overflow-hidden rounded-2xl bg-[#E9DFC9]">
-      {failed || !item.image ? (
-        <div className="flex size-full items-center justify-center bg-[#F5EFE2] text-4xl font-bold text-[#1B2F2A]/45">
-          {item.name.charAt(0)}
-        </div>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.image} alt={item.name} onError={() => setFailed(true)} className="size-full object-cover" />
-      )}
-    </div>
-  );
-}
+import { FoodPhoto } from "@/components/food-photo";
+import { VegMark } from "@/components/veg-mark";
+import { categories, menu, type Category } from "@/lib/menu";
+import { inr } from "@/lib/pricing";
 
 export function MenuSection() {
   const [filter, setFilter] = useState<Category | "All">("All");
@@ -48,15 +33,11 @@ export function MenuSection() {
       <ul className="grid grid-cols-4 gap-4">
         {items.map((item) => (
           <li key={item.id} className="rounded-3xl bg-white p-3 shadow-sm">
-            <Photo item={item} />
+            <FoodPhoto item={item} className="aspect-[4/3] w-full rounded-2xl" />
             <div className="px-1 pb-1 pt-3">
               <div className="flex items-start gap-2">
-                <span
-                  aria-label={item.veg ? "Vegetarian" : "Non-vegetarian"}
-                  className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] border-[1.5px]"
-                  style={{ borderColor: item.veg ? "#2E7D32" : "#B3261E" }}
-                >
-                  <span className="size-2 rounded-full" style={{ background: item.veg ? "#2E7D32" : "#B3261E" }} />
+                <span className="mt-0.5">
+                  <VegMark veg={item.veg} />
                 </span>
                 <h2 className="text-[15px] font-bold leading-tight">{item.name}</h2>
               </div>

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { notifyChange } from "@/lib/orders-api";
 import { getStaff } from "@/lib/supabase/server";
@@ -17,6 +17,6 @@ export async function POST(_request: Request, ctx: { params: Promise<{ id: strin
   if (open > 0) return NextResponse.json({ error: "This table still has orders in progress" }, { status: 409 });
 
   await db.table.update({ where: { id }, data: { status: "free", occupiedSince: null } });
-  await notifyChange();
+  after(notifyChange);
   return NextResponse.json({ ok: true });
 }

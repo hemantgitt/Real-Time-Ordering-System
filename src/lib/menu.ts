@@ -36,3 +36,6 @@ export const menu: MenuItem[] = [
   { id: "e2", category: "Desserts", name: "Kulfi Falooda", description: "Pistachio kulfi, vermicelli, basil seeds, rose syrup", price: 185, veg: true, image: "", emoji: "🍨", prepMinutes: 8, spice: 0 },
   { id: "e3", category: "Desserts", name: "Rasmalai", description: "Soft cheese discs in chilled saffron milk", price: 165, veg: true, image: "/menu/rasmalai.jpg", emoji: "🥮", prepMinutes: 8, spice: 0 },
 ];
+
+/** Look an item up by its id. */
+export const menuById = new Map(menu.map((m) => [m.id, m]));

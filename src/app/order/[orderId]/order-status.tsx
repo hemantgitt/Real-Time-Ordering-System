@@ -1,15 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, BellRing, Check, ClipboardCheck, CookingPot, UtensilsCrossed, type LucideIcon } from "lucide-react";
-import { menu, type MenuItem } from "@/lib/menu";
+import { FoodPhoto } from "@/components/food-photo";
+import { Skeleton } from "@/components/ui/skeleton";
+import { menuById } from "@/lib/menu";
 import { useOrder, type OrderStatus } from "@/lib/order-store";
-
-const byId = new Map(menu.map((m) => [m.id, m]));
-const GST_RATE = 0.05;
-const inr = (n: number) =>
-  `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })}`;
+import { billOf, inr } from "@/lib/pricing";
 
 const steps: { status: OrderStatus; label: string; hint: string; icon: LucideIcon }[] = [
   { status: "new", label: "Confirmed", hint: "The kitchen has your order", icon: ClipboardCheck },
@@ -18,32 +15,13 @@ const steps: { status: OrderStatus; label: string; hint: string; icon: LucideIco
   { status: "served", label: "Served", hint: "Enjoy your meal", icon: UtensilsCrossed },
 ];
 
-function Thumb({ item }: { item: MenuItem }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className="size-12 shrink-0 overflow-hidden rounded-xl bg-[#E9DFC9]">
-      {failed || !item.image ? (
-        <div className="flex size-full items-center justify-center bg-[#F5EFE2] text-lg font-bold text-[#1B2F2A]/45">
-          {item.name.charAt(0)}
-        </div>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={item.image} alt="" onError={() => setFailed(true)} className="size-full object-cover" />
-      )}
-    </div>
-  );
-}
-
 export function OrderStatusView({ orderId }: { orderId: string }) {
   const order = useOrder(orderId);
   const current = order ? steps.findIndex((s) => s.status === order.status) : -1;
   const served = order?.status === "served";
   const menuHref = order?.tableToken ? `/m/${order.tableToken}` : "/";
 
-  const subtotal = order
-    ? order.items.reduce((s, i) => s + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0)
-    : 0;
-  const gst = Math.round(subtotal * GST_RATE * 100) / 100;
+  const { subtotal, gst, total } = billOf(order?.items ?? []);
 
   return (
     <div className="min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
@@ -70,7 +48,12 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
           )}
         </header>
 
-        {order === undefined ? null : order === null ? (
+        {order === undefined ? (
+          <div className="space-y-4 px-4 pt-5" aria-busy="true" aria-label="Loading your order">
+            <Skeleton className="h-64 rounded-3xl" />
+            <Skeleton className="h-56 rounded-3xl" />
+          </div>
+        ) : order === null ? (
           <p className="px-6 pt-10 text-center text-sm">We couldn&apos;t find this order on this device.</p>
         ) : (
           <div className="space-y-4 px-4 pt-5">
@@ -126,11 +109,11 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
               <h2 className="font-heading text-lg font-bold">Your items</h2>
               <ul className="mt-3 space-y-3">
                 {order.items.map((i) => {
-                  const item = byId.get(i.menuId);
+                  const item = menuById.get(i.menuId);
                   if (!item) return null;
                   return (
                     <li key={i.menuId} className="flex items-center gap-3">
-                      <Thumb item={item} />
+                      <FoodPhoto item={item} className="size-12 rounded-xl" letterClass="text-lg" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{item.name}</p>
                         <p className="text-xs text-[#1B2F2A]/65">Qty {i.qty}</p>
@@ -149,7 +132,7 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
               <dl className="mt-4 space-y-1.5 border-t border-[#1B2F2A]/10 pt-4 text-sm">
                 <div className="flex justify-between"><dt>Subtotal</dt><dd>{inr(subtotal)}</dd></div>
                 <div className="flex justify-between"><dt>GST (5%)</dt><dd>{inr(gst)}</dd></div>
-                <div className="flex justify-between pt-1 text-base font-bold"><dt>Total</dt><dd>{inr(subtotal + gst)}</dd></div>
+                <div className="flex justify-between pt-1 text-base font-bold"><dt>Total</dt><dd>{inr(total)}</dd></div>
               </dl>
             </section>
 

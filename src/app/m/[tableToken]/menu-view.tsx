@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Clock, Flame, Minus, Plus, Search, X } from "lucide-react";
+import { Clock, Flame, Loader2, Minus, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -12,55 +12,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { categories, menu, type Category, type MenuItem } from "@/lib/menu";
+import { FoodPhoto } from "@/components/food-photo";
+import { VegMark } from "@/components/veg-mark";
+import { categories, menu, menuById, type Category, type MenuItem } from "@/lib/menu";
 import { placeOrder } from "@/lib/order-store";
-
-const inr = (n: number) =>
-  `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })}`;
+import { billOf, inr } from "@/lib/pricing";
 
 const NOTE_MAX = 200;
-const GST_RATE = 0.05;
-const byId = new Map(menu.map((m) => [m.id, m]));
 
 // Press feedback; turned off by the reduced-motion setting.
 const press =
   "transition-transform duration-150 active:scale-90 motion-reduce:transition-none motion-reduce:active:scale-100";
-
-function VegMark({ veg }: { veg: boolean }) {
-  const c = veg ? "#2E7D32" : "#B3261E";
-  return (
-    <span
-      aria-label={veg ? "Vegetarian" : "Non-vegetarian"}
-      className="inline-flex size-4 shrink-0 items-center justify-center rounded-[3px] border-[1.5px]"
-      style={{ borderColor: c }}
-    >
-      <span className="size-2 rounded-full" style={{ background: c }} />
-    </span>
-  );
-}
-
-/** Photo, or a cream tile with the item's first letter if it is missing. */
-function Photo({ item, className }: { item: MenuItem; className: string }) {
-  const [failed, setFailed] = useState(false);
-  return (
-    <div className={`shrink-0 overflow-hidden bg-[#E9DFC9] ${className}`}>
-      {failed || !item.image ? (
-        <div className="flex size-full items-center justify-center bg-[#F5EFE2] text-4xl font-bold text-[#1B2F2A]/45">
-          {item.name.charAt(0)}
-        </div>
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={item.image}
-          alt={item.name}
-          loading="lazy"
-          onError={() => setFailed(true)}
-          className="size-full object-cover"
-        />
-      )}
-    </div>
-  );
-}
 
 /** + button; after adding it becomes - 1 +. Every target is 44px. */
 function QtyControl({ name, qty, onAdd, onRemove }: { name: string; qty: number; onAdd: () => void; onRemove: () => void }) {
@@ -104,7 +66,7 @@ function ItemCard({ item, qty, onOpen, onAdd, onRemove }: { item: MenuItem; qty:
   return (
     <div className="flex h-full flex-col rounded-3xl bg-white p-2 shadow-sm">
       <div className="relative">
-        <Photo item={item} className="aspect-[4/3] w-full rounded-2xl" />
+        <FoodPhoto item={item} className="aspect-[4/3] w-full rounded-2xl" />
         <button aria-label={`View ${item.name}`} onClick={onOpen} className="absolute inset-0 rounded-2xl" />
         <span className="pointer-events-none absolute left-2 top-2 flex items-center gap-1 rounded-full bg-white/90 px-2 py-1 text-[11px] font-semibold">
           <Clock className="size-3" />
@@ -205,17 +167,17 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
   };
 
   const count = Object.values(cart).reduce((a, b) => a + b, 0);
-  const subtotal = menu.reduce((s, i) => s + i.price * (cart[i.id] ?? 0), 0);
-  const gst = Math.round(subtotal * GST_RATE * 100) / 100;
-  const total = subtotal + gst;
   const cartItems = menu.filter((i) => cart[i.id]);
-  const detail = detailId ? byId.get(detailId) : undefined;
+  const { subtotal, gst, total } = billOf(cartItems.map((i) => ({ menuId: i.id, qty: cart[i.id] })));
+  const detail = detailId ? menuById.get(detailId) : undefined;
 
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const submit = async () => {
     if (placing.current || cartItems.length === 0) return;
     placing.current = true;
+    setSubmitting(true);
     setError("");
     requestId.current ??= crypto.randomUUID();
     try {
@@ -231,10 +193,14 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
       setCartOpen(false);
       requestId.current = null;
       router.push(`/order/${id}`);
-      setTimeout(() => (placing.current = false), 1500); // cart is empty by then, so a double press can't repeat
+      setTimeout(() => {
+        placing.current = false;
+        setSubmitting(false);
+      }, 1500); // cart is empty by then, so a double press can't repeat
     } catch (e) {
       // Keep the same requestId so a retry can never create a second order.
       placing.current = false;
+      setSubmitting(false);
       setError(e instanceof Error ? e.message : "Could not place order. Please try again.");
     }
   };
@@ -363,7 +329,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
           >
             {detail && (
               <>
-                <Photo item={detail} className="h-56 w-full" />
+                <FoodPhoto item={detail} className="h-56 w-full" />
                 <SheetHeader className="px-6 pb-2 pt-5">
                   <div className="flex items-center gap-2">
                     <VegMark veg={detail.veg} />
@@ -477,10 +443,17 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
               {error && <p role="alert" className="mb-2 text-center text-sm font-medium text-red-700">{error}</p>}
               <Button
                 onClick={submit}
-                disabled={cartItems.length === 0}
+                disabled={cartItems.length === 0 || submitting}
                 className="h-14 w-full rounded-full bg-[#B5502A] text-lg font-semibold text-white hover:bg-[#9d4423] disabled:opacity-50"
               >
-                Place order{cartItems.length > 0 ? ` · ${inr(total)}` : ""}
+                {submitting ? (
+                  <>
+                    <Loader2 className="size-5 animate-spin motion-reduce:animate-none" />
+                    Placing order…
+                  </>
+                ) : (
+                  <>Place order{cartItems.length > 0 ? ` · ${inr(total)}` : ""}</>
+                )}
               </Button>
             </div>
           </SheetContent>
