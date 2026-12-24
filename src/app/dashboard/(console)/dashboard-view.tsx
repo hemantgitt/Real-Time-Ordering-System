@@ -17,6 +17,7 @@ import { inr, subtotalOf } from "@/lib/pricing";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MenuSection } from "./menu-section";
 import { TablesSection } from "./tables-section";
+import { QrCentre } from "./qr-centre";
 
 type Order = StoredOrder;
 type OrderStatus = "new" | "preparing" | "ready";
@@ -33,13 +34,14 @@ const clockNow = () => Math.floor(Date.now() / 60_000) * 60_000;
 const clockServer = () => 0;
 
 
-type Section = "Overview" | "Live orders" | "Menu" | "Tables";
+type Section = "Overview" | "Live orders" | "Menu" | "Tables" | "QR codes";
 // Each section has its own address, so a refresh (or a shared link) stays on the same section.
 const nav: { name: Section; href: string; icon: LucideIcon }[] = [
   { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { name: "Live orders", href: "/dashboard/live-orders", icon: Flame },
   { name: "Menu", href: "/dashboard/menu", icon: UtensilsCrossed },
   { name: "Tables", href: "/dashboard/tables", icon: Table2 },
+  { name: "QR codes", href: "/dashboard/qr", icon: QrCode },
 ];
 
 const columns: { status: OrderStatus; title: string; action: string | null; dot: string }[] = [
@@ -273,9 +275,9 @@ export function DashboardView() {
   const late = orders.filter((o) => waitedMin(o) > LATE_AFTER_MIN).length;
 
   return (
-    <div className="flex min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
+    <div className="dash-root flex min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
       <Toaster />
-      <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-[#1B2F2A] p-5 text-[#F5EFE2]">
+      <aside className="sticky top-0 flex h-screen w-60 print:hidden shrink-0 flex-col bg-[#1B2F2A] p-5 text-[#F5EFE2]">
         <div className="flex items-center gap-3 px-2 pb-8 pt-2">
           <BrandLogo className="size-11" />
           <div>
@@ -329,7 +331,7 @@ export function DashboardView() {
               </span>
             </div>
           </header>
-        ) : (
+        ) : section === "QR codes" ? null : (
           <header className="mb-6 flex items-end justify-between">
             <h1 className="font-heading text-3xl font-bold">{section}</h1>
             {section === "Tables" && (
@@ -357,7 +359,7 @@ export function DashboardView() {
               >
                 <span className="size-2.5 rounded-full bg-red-500" />
                 Late only
-                <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${lateOnly ? "bg-white/20" : "bg-[#F5EFE2]"}`}>{late}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${lateOnly ? "bg-white/20" : "bg-[#F5EFE2]"}`}>{all === null ? "–" : late}</span>
               </button>
               <div className="relative">
                 <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#1B2F2A]/55" />
@@ -377,13 +379,15 @@ export function DashboardView() {
                 </span>
                 Live
                 <span className="text-[#1B2F2A]/45">·</span>
-                {orders.length} active {orders.length === 1 ? "order" : "orders"}
+                {all === null ? <Skeleton className="h-4 w-20" /> : <>{orders.length} active {orders.length === 1 ? "order" : "orders"}</>}
               </p>
             </div>
             {board}
           </>
         ) : section === "Menu" ? (
           <MenuSection />
+        ) : section === "QR codes" ? (
+          <QrCentre tables={tables} />
         ) : section === "Tables" ? (
           <TablesSection tables={tables} orders={all ?? []} now={now} />
         ) : (
@@ -408,7 +412,7 @@ export function DashboardView() {
                       >
                         <span className={`size-2.5 rounded-full ${col.dot}`} />
                         <span className="text-sm font-medium text-[#1B2F2A]/70">{col.title}</span>
-                        <span className="text-2xl font-bold tabular-nums">{all === null ? "–" : orders.filter((o) => o.status === col.status).length}</span>
+                        <span className="text-2xl font-bold tabular-nums">{all === null ? <Skeleton className="h-7 w-6" /> : orders.filter((o) => o.status === col.status).length}</span>
                       </Link>
                     </div>
                   ))}
@@ -417,11 +421,11 @@ export function DashboardView() {
                 <section className={CARD}>
                   <div className="flex items-baseline justify-between">
                     <h2 className="font-heading text-xl font-bold">Sales today</h2>
-                    <p className="text-sm text-[#1B2F2A]/55">{inr(sales)} · by hour</p>
+                    {all === null ? <Skeleton className="h-4 w-24" /> : <p className="text-sm text-[#1B2F2A]/55">{inr(sales)} · by hour</p>}
                   </div>
                   <div className="mt-4 h-60">
                     {/* Drawn only in the browser: the chart makes random ids, which must not be baked into the prerender. */}
-                    {!now ? (
+                    {!now || all === null ? (
                       <Skeleton className="size-full rounded-2xl" />
                     ) : (
                     <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 240 }}>
@@ -459,6 +463,14 @@ export function DashboardView() {
                       .filter((o) => waitedMin(o) > LATE_AFTER_MIN)
                       .sort((a, b) => a.createdAt - b.createdAt)
                       .slice(0, 5);
+                    if (all === null)
+                      return (
+                        <div className="mt-4 space-y-3" aria-busy="true" aria-label="Loading orders">
+                          {[0, 1].map((i) => (
+                            <Skeleton key={i} className="h-10 rounded-2xl" />
+                          ))}
+                        </div>
+                      );
                     if (urgent.length === 0)
                       return (
                         <div className="flex flex-col items-center py-8 text-center">
@@ -491,6 +503,19 @@ export function DashboardView() {
 
               <aside className={`${CARD} h-fit`}>
                 <h2 className="font-heading text-xl font-bold">Top 5 today</h2>
+                {all === null && (
+                  <div className="mt-4 space-y-4" aria-busy="true" aria-label="Loading top items">
+                    {[0, 1, 2, 3, 4].map((i) => (
+                      <div key={i} className="flex items-center gap-3">
+                        <Skeleton className="size-14 rounded-2xl" />
+                        <div className="flex-1 space-y-2">
+                          <Skeleton className="h-4 w-3/4" />
+                          <Skeleton className="h-1.5 w-full" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <ol className="mt-4 space-y-4">
                   {topItems.map(({ item, sold }, idx) => (
                     <li key={item.id} className="flex items-center gap-3">
