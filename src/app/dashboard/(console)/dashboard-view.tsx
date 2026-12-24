@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BrandLogo } from "@/components/brand-logo";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, useTables, type StoredOrder } from "@/lib/order-store";
@@ -234,9 +235,12 @@ export function DashboardView() {
     <div className="flex min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
       <Toaster />
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-[#1B2F2A] p-5 text-[#F5EFE2]">
-        <div className="px-2 pb-8 pt-2">
-          <p className="font-heading text-2xl font-bold">Parosa</p>
-          <p className="text-xs text-[#F5EFE2]/60">Staff dashboard</p>
+        <div className="flex items-center gap-3 px-2 pb-8 pt-2">
+          <BrandLogo className="size-11" />
+          <div>
+            <p className="font-heading text-2xl font-bold leading-tight">Parosa</p>
+            <p className="text-xs text-[#F5EFE2]/60">Staff dashboard</p>
+          </div>
         </div>
         <nav className="space-y-1">
           {nav.map(({ name, href, icon: Icon }) => (
@@ -251,20 +255,14 @@ export function DashboardView() {
               {name}
             </Link>
           ))}
-          <Link
-            href="/dashboard/qr"
-            className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-[#F5EFE2]/75 transition-colors hover:bg-white/10"
-          >
-            <QrCode className="size-4" />
-            QR codes
-          </Link>
         </nav>
+        <p className="mt-auto px-4 pb-3 text-xs text-[#F5EFE2]/45">Powered by Parosa</p>
         <button
           onClick={async () => {
             await supabaseBrowser().auth.signOut();
             window.location.href = "/login";
           }}
-          className="mt-auto flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-[#F5EFE2]/75 hover:bg-white/10"
+          className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-[#F5EFE2]/75 hover:bg-white/10"
         >
           <LogOut className="size-4" />
           Sign out
@@ -293,7 +291,15 @@ export function DashboardView() {
         ) : (
           <header className="mb-6 flex items-end justify-between">
             <h1 className="font-heading text-3xl font-bold">{section}</h1>
-            <p className="text-sm text-[#1B2F2A]/60">Sample data · no database yet</p>
+            {section === "Tables" && (
+              <Link
+                href="/dashboard/qr"
+                className="flex h-11 items-center gap-2 rounded-full bg-[#B5502A] px-5 text-sm font-semibold text-white hover:bg-[#9d4423]"
+              >
+                <QrCode className="size-4" />
+                Print table QR codes
+              </Link>
+            )}
           </header>
         )}
 

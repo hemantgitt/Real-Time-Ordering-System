@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import { db } from "@/lib/db";
+import { BrandLogo } from "@/components/brand-logo";
 import { MenuSkeleton } from "./menu-skeleton";
 import { MenuView } from "./menu-view";
 
@@ -22,6 +23,7 @@ async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F5EFE2] p-8 text-center text-[#1B2F2A]">
         <div>
+          <BrandLogo className="mx-auto mb-3 size-16" />
           <h1 className="font-heading text-2xl font-bold">Parosa</h1>
           <p className="mt-2 text-sm">This table link isn&apos;t valid. Please scan the QR code on your table again.</p>
         </div>

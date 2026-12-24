@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Parosa">
+  <circle cx="256" cy="256" r="252" fill="#1B2F2A"/>
+  <circle cx="256" cy="256" r="228" fill="none" stroke="#F5EFE2" stroke-width="8"/>
+  <circle cx="256" cy="256" r="208" fill="none" stroke="#B5502A" stroke-width="3"/>
+  <g transform="translate(256 318)">
+    <g fill="#D9703F">
+      <path d="M0 0 C-58 -40 -70 -110 -52 -170 C-12 -140 18 -70 0 0Z" transform="rotate(-62)"/>
+      <path d="M0 0 C-58 -40 -70 -110 -52 -170 C-12 -140 18 -70 0 0Z" transform="scale(-1 1) rotate(-62)"/>
+    </g>
+    <g fill="#C45F31">
+      <path d="M0 0 C-50 -45 -56 -125 -30 -190 C12 -150 28 -70 0 0Z" transform="rotate(-32)"/>
+      <path d="M0 0 C-50 -45 -56 -125 -30 -190 C12 -150 28 -70 0 0Z" transform="scale(-1 1) rotate(-32)"/>
+    </g>
+    <path d="M0 0 C-60 -58 -56 -150 0 -215 C56 -150 60 -58 0 0Z" fill="#B5502A"/>
+    <path d="M0 -10 C-22 -60 -22 -130 0 -175 C22 -130 22 -60 0 -10Z" fill="#F5EFE2" opacity=".9"/>
+    <path d="M-120 18 Q0 62 120 18" fill="none" stroke="#F5EFE2" stroke-width="8" stroke-linecap="round"/>
+    <path d="M-80 46 Q0 78 80 46" fill="none" stroke="#F5EFE2" stroke-width="6" stroke-linecap="round" opacity=".7"/>
+  </g>
+</svg>

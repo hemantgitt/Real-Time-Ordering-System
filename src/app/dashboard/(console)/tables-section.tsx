@@ -1,21 +1,97 @@
 "use client";
 
-import { useState } from "react";
-import { confirmToast, toast } from "@/components/toast";
+import { useEffect, useState } from "react";
+import { Dialog } from "@base-ui/react/dialog";
+import { Clock, QrCode } from "lucide-react";
+import { toast } from "@/components/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { billOf, inr, subtotalOf } from "@/lib/pricing";
 import { menuById, optionLabels } from "@/lib/menu";
 import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store";
 
-
+// free = nobody seated, progress = seated and food on the way, occupied = seated, waiting for the bill.
 type State = "free" | "progress" | "occupied";
-const look: Record<State, { label: string; hint: string; tile: string; dot: string }> = {
-  free: { label: "Free", hint: "Nobody is seated", tile: "bg-white", dot: "bg-emerald-500" },
-  progress: { label: "In progress", hint: "Food is being made or served", tile: "bg-white ring-2 ring-[#B5502A]", dot: "bg-[#B5502A]" },
-  occupied: { label: "Occupied", hint: "Guests are seated, billing not done", tile: "bg-[#1B2F2A] text-[#F5EFE2]", dot: "bg-amber-400" },
+const look: Record<State, { label: string; tile: string; dot: string }> = {
+  free: { label: "Free", tile: "bg-white", dot: "bg-emerald-500" },
+  progress: { label: "Occupied", tile: "bg-white ring-2 ring-[#B5502A]", dot: "bg-[#B5502A]" },
+  occupied: { label: "Needs bill", tile: "bg-[#1B2F2A] text-[#F5EFE2]", dot: "bg-amber-400" },
 };
 const stage: Record<string, string> = { new: "New order", preparing: "Preparing", ready: "Ready to serve" };
 const stageRank: Record<string, number> = { new: 3, preparing: 2, ready: 1 };
+
+// Sample seating plan until tables have seats and zones in the database.
+const SEATS = [2, 4, 4, 6, 2, 4, 4, 2, 6, 4, 4, 8];
+const seatsOf = (id: number) => SEATS[(id - 1) % SEATS.length];
+type Zone = "Indoor" | "Terrace";
+const zoneOf = (id: number): Zone => (id <= 8 ? "Indoor" : "Terrace");
+const LONG_STAY_MIN = 45;
+
+// Table numbers use lining figures (Playfair's default numerals sit on different baselines).
+const NUM = "[font-variant-numeric:lining-nums_tabular-nums]";
+
+function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/30 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,380px)] -translate-x-1/2 -translate-y-1/2 rounded-[20px] bg-white p-6 text-[#1B2F2A] shadow-xl transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
+          <Dialog.Title className="font-heading text-xl font-bold">{title}</Dialog.Title>
+          {children}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** The table's QR code with Download and Print. */
+function QrDialog({ table, onClose }: { table: { id: number; token: string } | null; onClose: () => void }) {
+  const [made, setMade] = useState<{ token: string; url: string } | null>(null);
+  const png = made && made.token === table?.token ? made.url : ""; // never show another table's code
+  useEffect(() => {
+    if (!table) return;
+    let live = true;
+    import("qrcode").then(({ default: QR }) =>
+      QR.toDataURL(`${window.location.origin}/m/${table.token}`, { margin: 1, width: 480, color: { dark: "#1B2F2A", light: "#FFFFFF" } }).then((u) => live && setMade({ token: table.token, url: u })),
+    );
+    return () => {
+      live = false;
+    };
+  }, [table]);
+  const id = table?.id;
+  const print = () => {
+    const w = window.open("", "_blank", "width=420,height=560");
+    if (!w) return toast("Allow pop-ups to print", { tone: "error" });
+    w.document.write(`<!doctype html><title>Table ${id} QR</title><body style="font-family:sans-serif;text-align:center;margin:24px"><h2 style="margin:0">Parosa</h2><img src="${png}" style="width:300px;margin:12px 0"/><h1 style="margin:0">Table ${id}</h1><p>Scan to see the menu and order</p></body>`);
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 150);
+  };
+  return (
+    <Modal open={!!table} onClose={onClose} title={`Table ${id ?? ""} QR code`}>
+      <div className="mt-4 flex aspect-square items-center justify-center rounded-2xl bg-[#F5EFE2]">
+        {png ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={png} alt={`QR code for table ${id}`} className="size-full rounded-2xl p-3" />
+        ) : (
+          <Skeleton className="size-full rounded-2xl" />
+        )}
+      </div>
+      <div className="mt-5 flex gap-2">
+        <a
+          href={png}
+          download={`table-${id}-qr.png`}
+          aria-disabled={!png}
+          className={`flex h-11 flex-1 items-center justify-center rounded-full border border-[#1B2F2A]/20 text-sm font-semibold hover:bg-[#F5EFE2] ${png ? "" : "pointer-events-none opacity-50"}`}
+        >
+          Download
+        </a>
+        <button onClick={print} disabled={!png} className="h-11 flex-1 rounded-full bg-[#B5502A] text-sm font-semibold text-white hover:bg-[#9d4423] disabled:opacity-50">
+          Print
+        </button>
+      </div>
+    </Modal>
+  );
+}
 
 /** Opens a plain receipt for the table's current party and the browser's print dialog. */
 function printBill(tableId: number, parties: StoredOrder[]) {
@@ -42,7 +118,7 @@ function printBill(tableId: number, parties: StoredOrder[]) {
     `<tr${bold ? ' style="font-weight:bold;border-top:1px dashed #000"' : ""}><td>${a}</td><td style="text-align:right">${b}</td></tr>`;
   w.document.write(`<!doctype html><title>Bill · Table ${tableId}</title>
 <body style="font:14px monospace;width:300px;margin:12px auto">
-<h2 style="text-align:center;margin:0">Parosa</h2>
+<img src="${window.location.origin}/logo.png" style="display:block;width:56px;margin:0 auto 6px"/><h2 style="text-align:center;margin:0">Parosa</h2>
 <p style="text-align:center;margin:4px 0 12px">Table ${tableId} · ${new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>
 <table style="width:100%;border-collapse:collapse">
 ${items.map((i) => row(`${i.qty} × ${i.name}`, inr(i.amount))).join("")}
@@ -54,44 +130,43 @@ ${row("Subtotal", inr(subtotal))}${row("GST (5%)", inr(gst))}${row("Total", inr(
 }
 
 export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | null; orders: StoredOrder[]; now: number }) {
-  const [error, setError] = useState("");
   const [busy, setBusy] = useState<number | null>(null);
+  const [zone, setZone] = useState<"All" | Zone>("All");
+  const [qrFor, setQrFor] = useState<{ id: number; token: string } | null>(null);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
 
   const rows = (tables ?? []).map((t) => {
     const live = orders.filter((o) => o.table === t.id && o.status !== "served");
     const lead = [...live].sort((a, b) => stageRank[b.status] - stageRank[a.status])[0];
     const state: State = t.status === "free" ? "free" : live.length > 0 ? "progress" : "occupied";
-    // The bill so far: every order this party has placed since they sat down.
-    const bill = orders
-      .filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince)
-      .reduce((s, o) => s + billOf(o.items).total, 0); // with GST, same as the guest sees
-    const minutes = t.occupiedSince && now ? Math.max(0, Math.round((now - t.occupiedSince) / 60_000)) : null;
+    // The party's orders: everything placed since they sat down. The bill includes GST, like the guest sees.
     const party = orders.filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince);
+    const bill = party.reduce((s, o) => s + billOf(o.items).total, 0);
+    const minutes = t.occupiedSince && now ? Math.max(0, Math.round((now - t.occupiedSince) / 60_000)) : null;
     return { ...t, state, live, lead, bill, minutes, party };
   });
   const count = (s: State) => rows.filter((r) => r.state === s).length;
+  const shown = rows.filter((r) => zone === "All" || zoneOf(r.id) === zone);
 
-  function clear(id: number) {
-    confirmToast(`Billing done and guests left? Table ${id} will be marked Free.`, "Clear table", async () => {
-      setBusy(id);
-      const err = await clearTable(id);
-      setError(err ?? "");
-      toast(err ?? `Table ${id} is free now`, { tone: err ? "error" : "info" });
-      setBusy(null);
-    });
+  async function clear(id: number) {
+    setBusy(id);
+    const err = await clearTable(id);
+    toast(err ?? `Table ${id} is free now`, { tone: err ? "error" : "info" });
+    setBusy(null);
+    setConfirmId(null);
   }
 
   if (tables === null)
     return (
       <div aria-busy="true" aria-label="Loading tables">
-        <div className="mb-5 grid grid-cols-3 gap-4">
+        <div className="mb-5 flex gap-3">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-14 bg-white" />
+            <Skeleton key={i} className="h-9 w-28 rounded-full bg-white" />
           ))}
         </div>
         <div className="grid grid-cols-4 gap-4">
           {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-44 rounded-3xl bg-white" />
+            <Skeleton key={i} className="h-[120px] rounded-3xl bg-white" />
           ))}
         </div>
       </div>
@@ -99,67 +174,96 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
 
   return (
     <div>
-      <div className="mb-5 flex items-center justify-between">
-        <ul className="grid flex-1 grid-cols-3 gap-4">
-          {(Object.keys(look) as State[]).map((s) => (
-            <li key={s} className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm">
-              <span className="flex items-center gap-2 text-sm font-medium">
-                <span className={`size-2.5 rounded-full ${look[s].dot}`} />
-                {look[s].label}
-              </span>
-              <span className="text-lg font-bold tabular-nums">{count(s)}</span>
+      <div className="mb-5 flex items-center justify-between gap-4">
+        <ul className="flex gap-2">
+          {(["free", "progress", "occupied"] as State[]).map((s) => (
+            <li key={s} className="flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium shadow-sm">
+              <span className={`size-2.5 rounded-full ${look[s].dot}`} />
+              {look[s].label}
+              <span className="font-bold tabular-nums">{count(s)}</span>
             </li>
           ))}
         </ul>
-        <a href="/dashboard/qr" className="ml-4 flex h-11 items-center rounded-full bg-white px-5 text-sm font-semibold shadow-sm hover:bg-[#E9DFC9]">
-          Print table QR codes
-        </a>
+        <div role="tablist" aria-label="Zone" className="flex gap-1 rounded-full bg-[#E9DFC9]/70 p-1">
+          {(["All", "Indoor", "Terrace"] as const).map((z) => (
+            <button
+              key={z}
+              role="tab"
+              aria-selected={zone === z}
+              onClick={() => setZone(z)}
+              className={`h-8 rounded-full px-4 text-sm font-semibold ${zone === z ? "bg-[#1B2F2A] text-[#F5EFE2]" : "text-[#1B2F2A]/70 hover:bg-white/60"}`}
+            >
+              {z}
+            </button>
+          ))}
+        </div>
       </div>
-      {error && (
-        <p role="alert" className="mb-4 rounded-2xl bg-red-50 px-4 py-2 text-sm font-medium text-red-700">
-          {error}
-        </p>
-      )}
 
       <ul className="grid grid-cols-4 gap-4">
-        {rows.map((t) => {
+        {shown.map((t) => {
+          if (t.state === "free")
+            return (
+              <li key={t.id} className="group relative flex h-[120px] flex-col justify-between rounded-3xl bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between">
+                  <span className={`font-heading text-3xl font-bold ${NUM}`}>{t.id}</span>
+                  <span aria-label="Free" title="Free" className="mt-2 size-2.5 rounded-full bg-emerald-500" />
+                </div>
+                <div className="text-xs leading-5 text-[#1B2F2A]/60">
+                  <p>{seatsOf(t.id)} seats</p>
+                  <p>{zoneOf(t.id)}</p>
+                </div>
+                <button
+                  aria-label={`Show QR code for table ${t.id}`}
+                  onClick={() => setQrFor({ id: t.id, token: t.token })}
+                  className="absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full bg-[#F5EFE2] text-[#1B2F2A]/70 opacity-0 transition-opacity hover:bg-[#E9DFC9] focus-visible:opacity-100 group-hover:opacity-100"
+                >
+                  <QrCode className="size-4" />
+                </button>
+              </li>
+            );
+
           const dark = t.state === "occupied";
-          const muted = dark ? "text-[#F5EFE2]/70" : "text-[#1B2F2A]/65";
+          const long = (t.minutes ?? 0) > LONG_STAY_MIN;
           return (
             <li key={t.id} className={`flex min-h-44 flex-col justify-between rounded-3xl p-5 shadow-sm ${look[t.state].tile}`}>
               <div className="flex items-start justify-between">
-                <span className="font-heading text-3xl font-bold">{t.id}</span>
+                <span className={`font-heading text-3xl font-bold ${NUM}`}>{t.id}</span>
                 <span className={`flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${dark ? "bg-white/15" : "bg-[#F5EFE2]"}`}>
                   <span className={`size-2 rounded-full ${look[t.state].dot}`} />
                   {look[t.state].label}
                 </span>
               </div>
 
-              <div className={`text-sm ${muted}`}>
-                {t.state === "free" && <p>Available</p>}
-                {t.state === "progress" && (
+              {t.state === "progress" && (
+                <div className="text-sm text-[#1B2F2A]/65">
                   <p className="flex items-center justify-between">
                     <span>
                       {stage[t.lead.status]} · {t.live.length} {t.live.length === 1 ? "order" : "orders"}
                     </span>
                     <span className="text-base font-bold text-[#1B2F2A]">{inr(t.bill)}</span>
                   </p>
-                )}
-                {t.state === "progress" && t.party.length > 0 && (
-                  <button
-                    onClick={() => printBill(t.id, t.party)}
-                    className="mt-3 h-10 w-full rounded-full border border-[#1B2F2A]/20 text-sm font-semibold hover:bg-[#F5EFE2]"
-                  >
-                    Print bill
-                  </button>
-                )}
-                {t.state === "occupied" && (
-                  <>
-                    <p className="flex items-center justify-between">
-                      <span>{t.minutes !== null ? `Seated ${t.minutes} min` : "Seated"} · billing pending</span>
-                      <span className="text-base font-bold text-[#F5EFE2]">{inr(t.bill)}</span>
-                    </p>
-                    <div className="mt-3 flex gap-2">
+                  {t.party.length > 0 && (
+                    <button
+                      onClick={() => printBill(t.id, t.party)}
+                      className="mt-3 h-10 w-full rounded-full border border-[#1B2F2A]/20 text-sm font-semibold hover:bg-[#F5EFE2]"
+                    >
+                      Print bill
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {t.state === "occupied" && (
+                <div className="text-sm text-[#F5EFE2]/70">
+                  <p className={`flex items-center gap-1.5 ${long ? "font-semibold text-amber-400" : ""}`}>
+                    {long && <Clock className="size-3.5" />}
+                    {t.minutes !== null ? `Seated ${t.minutes} min` : "Seated"}
+                  </p>
+                  <p className="mt-0.5 flex items-center justify-between">
+                    <span>Bill pending</span>
+                    <span className="text-base font-bold text-[#F5EFE2]">{inr(t.bill)}</span>
+                  </p>
+                  <div className="mt-3 flex gap-2">
                     <button
                       onClick={() => printBill(t.id, t.party)}
                       disabled={t.party.length === 0}
@@ -168,20 +272,37 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
                       Print bill
                     </button>
                     <button
-                      onClick={() => clear(t.id)}
+                      onClick={() => setConfirmId(t.id)}
                       disabled={busy === t.id}
                       className="h-10 flex-1 rounded-full bg-[#B5502A] text-sm font-semibold text-white hover:bg-[#9d4423] disabled:opacity-60"
                     >
                       {busy === t.id ? "Clearing…" : "Clear table"}
                     </button>
-                    </div>
-                  </>
-                )}
-              </div>
+                  </div>
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
+
+      <QrDialog table={qrFor} onClose={() => setQrFor(null)} />
+
+      <Modal open={confirmId !== null} onClose={() => busy === null && setConfirmId(null)} title={`Clear Table ${confirmId ?? ""}?`}>
+        <p className="mt-2 text-sm text-[#1B2F2A]/70">The bill will be marked as paid.</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button onClick={() => setConfirmId(null)} disabled={busy !== null} className="h-11 rounded-full px-5 text-sm font-semibold text-[#1B2F2A]/70 hover:bg-[#F5EFE2]">
+            Cancel
+          </button>
+          <button
+            onClick={() => confirmId !== null && clear(confirmId)}
+            disabled={busy !== null}
+            className="h-11 rounded-full bg-[#B5502A] px-6 text-sm font-semibold text-white hover:bg-[#9d4423] disabled:opacity-60"
+          >
+            {busy !== null ? "Clearing…" : "Clear"}
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 }
