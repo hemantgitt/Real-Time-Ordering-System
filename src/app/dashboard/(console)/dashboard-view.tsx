@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/toast";
 import { FoodPhoto } from "@/components/food-photo";
 import { Skeleton } from "@/components/ui/skeleton";
-import { menuById } from "@/lib/menu";
+import { menuById, optionLabels } from "@/lib/menu";
 import { inr, subtotalOf } from "@/lib/pricing";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MenuSection } from "./menu-section";
@@ -92,12 +92,20 @@ function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; a
         </span>
       </div>
       <ul className="mt-3 space-y-1 text-sm">
-        {order.items.map((i) => (
-          <li key={i.menuId} className="flex gap-2">
-            <span className="w-6 font-semibold tabular-nums text-[#B5502A]">{i.qty}×</span>
-            <span>{menuById.get(i.menuId)?.name}</span>
-          </li>
-        ))}
+        {order.items.map((i, n) => {
+          const extras = optionLabels(i.menuId, i.options);
+          return (
+            <li key={`${i.menuId}-${n}`} className="flex gap-2">
+              <span className="w-6 shrink-0 font-semibold tabular-nums text-[#B5502A]">{i.qty}×</span>
+              <span>
+                {menuById.get(i.menuId)?.name}
+                {extras.length > 0 && (
+                  <span className="mt-0.5 block text-xs font-medium leading-4 text-[#1B2F2A]/60">{extras.join(" · ")}</span>
+                )}
+              </span>
+            </li>
+          );
+        })}
       </ul>
       {order.note && (
         <p className="mt-3 rounded-2xl bg-[#F5EFE2] px-3 py-2 text-xs leading-snug">

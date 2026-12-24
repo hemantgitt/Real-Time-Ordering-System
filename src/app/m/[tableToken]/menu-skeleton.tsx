@@ -5,7 +5,7 @@ export function MenuSkeleton() {
   return (
     <div className="min-h-screen bg-[#F5EFE2]" aria-busy="true" aria-label="Loading the menu">
       <div className="mx-auto w-full max-w-[430px]">
-        <div className="h-16 rounded-b-[24px] bg-[#1B2F2A]" />
+        <div className="h-[180px] rounded-b-[24px] bg-gradient-to-br from-[#1B2F2A] to-[#33564c]" />
         <div className="flex gap-2 px-4 py-3">
           <Skeleton className="h-11 w-28 rounded-full" />
           <Skeleton className="h-11 w-24 rounded-full" />

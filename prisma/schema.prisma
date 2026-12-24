@@ -67,7 +67,8 @@ model OrderItem {
   menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
   menuItemId String
   qty        Int
-  price      Int // unit price at the time of ordering
+  price      Int // unit price at the time of ordering, including chosen options
+  options    String[] @default([]) // chosen option ids (portion, spice, add-ons)
 
   @@index([orderId])
 }
