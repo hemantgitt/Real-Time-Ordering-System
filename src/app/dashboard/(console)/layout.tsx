@@ -1,0 +1,10 @@
+import type { Metadata } from "next";
+import { DashboardView } from "./dashboard-view";
+
+export const metadata: Metadata = { title: "Saffron Table — Dashboard" };
+
+// One shared shell for every dashboard section. The section shown comes from the address
+// (/dashboard, /dashboard/live-orders, /dashboard/menu, /dashboard/tables).
+export default function DashboardLayout() {
+  return <DashboardView />;
+}
