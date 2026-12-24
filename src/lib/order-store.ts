@@ -167,7 +167,7 @@ export function useOrder(id: string): StoredOrder | null | undefined {
 
 // ---- tables (staff dashboard) ----
 
-export type TableInfo = { id: number; status: "free" | "occupied"; occupiedSince: number | null };
+export type TableInfo = { id: number; token: string; status: "free" | "occupied"; occupiedSince: number | null };
 
 let tablesCache: TableInfo[] | null = null;
 const tableListeners = new Set<() => void>();

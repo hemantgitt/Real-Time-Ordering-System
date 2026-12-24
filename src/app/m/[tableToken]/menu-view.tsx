@@ -90,7 +90,7 @@ function Logo({ size }: { size: string }) {
         <span className="font-heading text-2xl font-bold text-[#1B2F2A]">P</span>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/logo.png" alt="Parosa logo" onError={() => setFailed(true)} className="size-full object-contain p-1.5" />
+        <img src="/logo.png" alt="Parosa logo" onError={() => setFailed(true)} className="size-full object-cover" />
       )}
     </span>
   );
@@ -324,6 +324,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
           }`}
         >
           <div className="flex items-center gap-3">
+            <Logo size="size-9" />
             <p className="font-heading text-xl font-bold tracking-tight">Parosa</p>
             <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium">Table {table}</span>
           </div>
