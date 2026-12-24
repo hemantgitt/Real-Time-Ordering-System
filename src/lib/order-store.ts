@@ -24,7 +24,7 @@ const NEXT: Record<OrderStatus, OrderStatus> = {
   ready: "served",
   served: "served",
 };
-const POLL_MS = 4000; // fallback; Supabase broadcasts make updates instant
+const POLL_MS = 8000; // fallback; Supabase broadcasts make updates instant
 
 const clock = (ms: number) =>
   new Date(ms)
@@ -82,10 +82,17 @@ let listCache: StoredOrder[] | null = null; // null until the first load
 const listListeners = new Set<() => void>();
 const emitList = () => listListeners.forEach((l) => l());
 
+// While staff are moving orders along, a refresh that was already on its way may carry the
+// old status. Applying it would flip the card back for a moment, so such results are dropped.
+let mutationVersion = 0;
+let mutationsInFlight = 0;
+
 let listFetching = false;
 async function refreshList() {
   if (listFetching) return;
   listFetching = true;
+  const startedAt = mutationVersion;
+  let stale = false;
   try {
     const res = await fetch("/api/orders", { cache: "no-store" });
     if (res.status === 401) {
@@ -93,14 +100,19 @@ async function refreshList() {
       return;
     }
     if (res.ok) {
-      listCache = ((await res.json()) as ApiOrder[]).map(fromApi);
-      emitList();
+      const fresh = ((await res.json()) as ApiOrder[]).map(fromApi);
+      stale = mutationsInFlight > 0 || startedAt !== mutationVersion;
+      if (!stale) {
+        listCache = fresh;
+        emitList();
+      }
     }
   } catch {
     /* offline: keep what we have, try again on the next tick */
   } finally {
     listFetching = false;
   }
+  if (stale) setTimeout(refreshList, 250); // read again once the change has settled
 }
 
 function subscribeList(cb: () => void) {
@@ -224,15 +236,33 @@ export async function placeOrder(input: {
   return order.id;
 }
 
-export async function advanceOrder(id: string) {
-  if (listCache) {
-    listCache = listCache.map((o) => (o.id === id ? { ...o, status: NEXT[o.status] } : o));
-    emitList();
-  }
-  try {
-    const res = await fetch(`/api/orders/${encodeURIComponent(id)}/advance`, { method: "POST" });
-    if (res.status === 401) window.location.href = "/login";
-  } finally {
-    void refreshList();
-  }
+// Clicks on the same order are sent one after another, so two quick clicks can never overtake each other.
+const advanceQueue = new Map<string, Promise<unknown>>();
+
+export function advanceOrder(id: string) {
+  const current = listCache?.find((o) => o.id === id);
+  if (!current || current.status === "served") return;
+  const from = current.status;
+
+  mutationVersion++;
+  mutationsInFlight++;
+  listCache = listCache!.map((o) => (o.id === id ? { ...o, status: NEXT[from] } : o));
+  emitList(); // the card moves at once
+
+  const send = async () => {
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(id)}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from }),
+      });
+      if (res.status === 401) window.location.href = "/login";
+    } catch {
+      /* the refresh below shows the real status */
+    } finally {
+      mutationsInFlight--;
+      if (mutationsInFlight === 0) void refreshList();
+    }
+  };
+  advanceQueue.set(id, (advanceQueue.get(id) ?? Promise.resolve()).then(send));
 }

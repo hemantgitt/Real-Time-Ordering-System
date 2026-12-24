@@ -1,12 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { menu } from "@/lib/menu";
+import { Skeleton } from "@/components/ui/skeleton";
+import { inr, subtotalOf } from "@/lib/pricing";
 import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store";
 
-const byId = new Map(menu.map((m) => [m.id, m]));
-const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-const orderTotal = (o: StoredOrder) => o.items.reduce((s, i) => s + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0);
 
 type State = "free" | "progress" | "occupied";
 const look: Record<State, { label: string; hint: string; tile: string; dot: string }> = {
@@ -28,7 +26,7 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
     // The bill so far: every order this party has placed since they sat down.
     const bill = orders
       .filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince)
-      .reduce((s, o) => s + orderTotal(o), 0);
+      .reduce((s, o) => s + subtotalOf(o.items), 0);
     const minutes = t.occupiedSince && now ? Math.max(0, Math.round((now - t.occupiedSince) / 60_000)) : null;
     return { ...t, state, live, lead, bill, minutes };
   });
@@ -41,7 +39,21 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
     setBusy(null);
   }
 
-  if (tables === null) return <p className="py-16 text-center text-sm text-[#1B2F2A]/55">Loading tables…</p>;
+  if (tables === null)
+    return (
+      <div aria-busy="true" aria-label="Loading tables">
+        <div className="mb-5 grid grid-cols-3 gap-4">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-14 bg-white" />
+          ))}
+        </div>
+        <div className="grid grid-cols-4 gap-4">
+          {Array.from({ length: 8 }, (_, i) => (
+            <Skeleton key={i} className="h-44 rounded-3xl bg-white" />
+          ))}
+        </div>
+      </div>
+    );
 
   return (
     <div>

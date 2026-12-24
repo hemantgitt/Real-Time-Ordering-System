@@ -1,14 +1,23 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { cacheLife } from "next/cache";
 import { db } from "@/lib/db";
+import { MenuSkeleton } from "./menu-skeleton";
 import { MenuView } from "./menu-view";
 
 export const metadata: Metadata = { title: "Saffron Table — Menu" };
 
+// A table's number and token do not change, so repeat visits (and "Order more") skip the database.
+async function getTable(token: string) {
+  "use cache";
+  cacheLife("hours");
+  return db.table.findUnique({ where: { token }, select: { id: true, token: true } });
+}
+
 async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
   const { tableToken } = await params;
   // The token decides the table; unknown tokens get the invalid screen.
-  const table = await db.table.findUnique({ where: { token: decodeURIComponent(tableToken) } });
+  const table = await getTable(decodeURIComponent(tableToken));
   if (!table) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F5EFE2] p-8 text-center text-[#1B2F2A]">
@@ -24,7 +33,7 @@ async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
 
 export default function MenuPage({ params }: { params: Promise<{ tableToken: string }> }) {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#F5EFE2]" />}>
+    <Suspense fallback={<MenuSkeleton />}>
       <Menu params={params} />
     </Suspense>
   );

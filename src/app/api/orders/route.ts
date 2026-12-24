@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { listOrders, notifyChange, toApi } from "@/lib/orders-api";
 import { getStaff } from "@/lib/supabase/server";
@@ -34,21 +34,24 @@ export async function POST(request: Request) {
   if (lines.reduce((s, l) => s + l.qty, 0) > MAX_QTY_TOTAL)
     return NextResponse.json({ error: "Too many items in one order" }, { status: 400 });
 
-  // The token decides the table. The browser never tells us a table number.
-  const table = await db.table.findUnique({ where: { token: tableToken } });
-  if (!table) return NextResponse.json({ error: "This table link is not valid" }, { status: 404 });
-
-  // Same press twice -> same order (checked before the limits so retries always work).
-  const existing = await db.order.findUnique({ where: { requestId }, include });
-  if (existing) return NextResponse.json(toApi(existing, true));
+  const ids = [...new Set(lines.map((l) => l.menuId))];
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
   const ipHash = createHash("sha256").update(`${process.env.RATE_LIMIT_SALT ?? ""}${ip}`).digest("hex").slice(0, 32);
   const since = new Date(Date.now() - WINDOW_MS);
-  const [byTable, byIp] = await Promise.all([
-    db.order.count({ where: { table: table.id, createdAt: { gte: since } } }),
+
+  // Every lookup is independent, so they all run together: one round trip to the database, not six.
+  const [table, existing, menuItems, byTable, byIp] = await Promise.all([
+    // The token decides the table. The browser never tells us a table number.
+    db.table.findUnique({ where: { token: tableToken } }),
+    // Same press twice -> same order (answered before the limits so retries always work).
+    db.order.findUnique({ where: { requestId }, include }),
+    db.menuItem.findMany({ where: { id: { in: ids }, available: true } }),
+    db.order.count({ where: { tableRef: { token: tableToken }, createdAt: { gte: since } } }),
     db.order.count({ where: { ipHash, createdAt: { gte: since } } }),
   ]);
+  if (!table) return NextResponse.json({ error: "This table link is not valid" }, { status: 404 });
+  if (existing) return NextResponse.json(toApi(existing, tableToken));
   if (byTable >= MAX_PER_TABLE || byIp >= MAX_PER_IP)
     return NextResponse.json(
       { error: "Too many orders right now. Please wait a few minutes or ask a staff member." },
@@ -56,38 +59,38 @@ export async function POST(request: Request) {
     );
 
   // Prices always come from the database, never from the browser.
-  const ids = [...new Set(lines.map((l) => l.menuId))];
-  const menuItems = await db.menuItem.findMany({ where: { id: { in: ids }, available: true } });
   if (menuItems.length !== ids.length)
     return NextResponse.json({ error: "Some items are not available" }, { status: 400 });
   const price = new Map(menuItems.map((m) => [m.id, m.price]));
 
   const id = `ORD-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => (b % 36).toString(36)).join("").toUpperCase()}`;
   try {
-    // Placing an order seats the party: the table becomes occupied until staff clear it.
-    const [created] = await db.$transaction([
-      db.order.create({
-        data: {
-          id,
-          requestId,
-          table: table.id,
-          ipHash,
-          note: note || null,
-          items: { create: lines.map((l) => ({ menuItemId: l.menuId, qty: l.qty, price: price.get(l.menuId)! })) },
-        },
-        include,
-      }),
-      db.table.update({
-        where: { id: table.id },
-        data: { status: "occupied", ...(table.status === "free" ? { occupiedSince: new Date() } : {}) },
-      }),
-    ]);
-    await notifyChange();
-    return NextResponse.json(toApi(created, true), { status: 201 });
+    const created = await db.order.create({
+      data: {
+        id,
+        requestId,
+        table: table.id,
+        ipHash,
+        note: note || null,
+        items: { create: lines.map((l) => ({ menuItemId: l.menuId, qty: l.qty, price: price.get(l.menuId)! })) },
+      },
+      include,
+    });
+    // Placing an order seats the party. That bookkeeping happens after the guest already has their answer.
+    after(async () => {
+      await db.table
+        .update({
+          where: { id: table.id },
+          data: { status: "occupied", ...(table.status === "free" ? { occupiedSince: new Date() } : {}) },
+        })
+        .catch(() => {});
+      await notifyChange();
+    });
+    return NextResponse.json(toApi(created, tableToken), { status: 201 });
   } catch {
     // A parallel request with the same requestId won the race.
     const again = await db.order.findUnique({ where: { requestId }, include });
-    if (again) return NextResponse.json(toApi(again, true));
+    if (again) return NextResponse.json(toApi(again, tableToken));
     return NextResponse.json({ error: "Could not place order" }, { status: 500 });
   }
 }
