@@ -6,10 +6,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, useTables, type StoredOrder } from "@/lib/order-store";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronRight, CircleCheck, ClipboardList, Flame, IndianRupee, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, Users, Wallet, type LucideIcon } from "lucide-react";
+import { Bell, ChefHat, ChevronRight, CircleCheck, Clock, Search, ClipboardList, Flame, IndianRupee, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast, Toaster } from "@/components/toast";
 import { FoodPhoto } from "@/components/food-photo";
+import { VegMark } from "@/components/veg-mark";
 import { Skeleton } from "@/components/ui/skeleton";
 import { menuById, optionLabels } from "@/lib/menu";
 import { inr, subtotalOf } from "@/lib/pricing";
@@ -77,33 +78,47 @@ function Stat({ label, value, icon: Icon, trend, note, loading }: { label: strin
   );
 }
 
-function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; action: string; late: boolean; waited: number; onAdvance: () => void }) {
+/** Wait-time badge colour: green under 10 min, amber 10 to 20, red over 20. */
+const waitTone = (min: number) =>
+  min > 20 ? "bg-red-100 text-red-700" : min >= LATE_AFTER_MIN ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-700";
+
+function OrderCard({ order, action, waited, fresh, onAdvance }: { order: Order; action: string; waited: number; fresh: boolean; onAdvance: () => void }) {
+  const mins = Math.max(0, Math.round(waited));
+  const qty = order.items.reduce((s, i) => s + i.qty, 0);
   return (
-    <li className="rounded-3xl bg-white p-4 shadow-sm">
-      <div className="flex items-center justify-between">
+    <li
+      className={`rounded-3xl bg-white p-4 shadow-sm ${mins > 20 ? "border-l-2 border-l-red-500" : ""} ${
+        fresh ? "[animation:order-in_300ms_ease-out,order-ring_2s_ease-out]" : ""
+      }`}
+    >
+      <div className="flex items-start justify-between">
         <span className="rounded-full bg-[#1B2F2A] px-3 py-1 text-sm font-semibold text-[#F5EFE2]">
           Table {order.table}
         </span>
-        <span className="flex items-center gap-2 text-xs font-medium text-[#1B2F2A]/60">
-          {late && (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">Late</span>
-          )}
-          {order.time}
-          {waited > 0 && <span className="tabular-nums text-[#1B2F2A]/45">· {Math.round(waited)} min</span>}
-        </span>
+        <div className="flex flex-col items-end gap-0.5">
+          <span className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums ${waitTone(mins)}`}>
+            <Clock className="size-3" />
+            {mins} min
+          </span>
+          <span className="text-[11px] text-[#1B2F2A]/45">{order.time}</span>
+        </div>
       </div>
-      <ul className="mt-3 space-y-1 text-sm">
+      <ul className="mt-3 space-y-2 text-sm">
         {order.items.map((i, n) => {
-          const extras = optionLabels(i.menuId, i.options);
+          const item = menuById.get(i.menuId);
+          const portion = i.options?.includes("half") ? "Half" : i.options?.includes("full") ? "Full" : null;
+          const extras = optionLabels(i.menuId, i.options).filter((l) => l !== "Half" && l !== "Full");
           return (
             <li key={`${i.menuId}-${n}`} className="flex gap-2">
               <span className="w-6 shrink-0 font-semibold tabular-nums text-[#B5502A]">{i.qty}×</span>
-              <span>
-                {menuById.get(i.menuId)?.name}
-                {extras.length > 0 && (
-                  <span className="mt-0.5 block text-xs font-medium leading-4 text-[#1B2F2A]/60">{extras.join(" · ")}</span>
-                )}
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 font-medium">
+                  {item && <VegMark veg={item.veg} />}
+                  <span>{item?.name}</span>
+                  {portion && <span className="rounded-full bg-[#F5EFE2] px-2 py-0.5 text-[11px] font-semibold">{portion}</span>}
+                </p>
+                {extras.length > 0 && <p className="mt-0.5 text-xs leading-4 text-[#1B2F2A]/60">{extras.join(" · ")}</p>}
+              </div>
             </li>
           );
         })}
@@ -115,8 +130,8 @@ function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; a
         </p>
       )}
       <div className="mt-3 flex items-center justify-between text-xs text-[#1B2F2A]/60">
-        <span>{order.items.reduce((s, i) => s + i.qty, 0)} items</span>
-        <span className="font-semibold text-[#1B2F2A]">{inr(subtotalOf(order.items))}</span>
+        <span>{qty} {qty === 1 ? "item" : "items"}</span>
+        <span className="text-sm font-bold text-[#1B2F2A]">{inr(subtotalOf(order.items))}</span>
       </div>
       <Button
         onClick={onAdvance}
@@ -179,36 +194,62 @@ export function DashboardView() {
     return { hour: `${h % 12 || 12}${h < 12 ? "a" : "p"}`, sales: total };
   });
 
+  // Orders placed after this page opened slide in (the first load never animates).
+  const [openedAt, setOpenedAt] = useState<number | null>(null); // set in the browser only, never during prerender
+  useEffect(() => {
+    const t = setTimeout(() => setOpenedAt(Date.now()), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const empty: Record<OrderStatus, { icon: LucideIcon; hint: string }> = {
+    new: { icon: Flame, hint: "New orders appear here live" },
+    preparing: { icon: ChefHat, hint: "Orders you start preparing show up here" },
+    ready: { icon: Bell, hint: "Finished dishes wait here to be served" },
+  };
+
   const board = (
     <section className="grid grid-cols-3 gap-5">
       {columns.map((col) => {
         const list = orders
-                    .filter((o) => o.status === col.status)
-                    .filter((o) => section !== "Live orders" || ((!lateOnly || waitedMin(o) > LATE_AFTER_MIN) && (!tableQuery || String(o.table) === tableQuery.trim())))
-                    .sort((a, b) => a.createdAt - b.createdAt); // oldest first
+          .filter((o) => o.status === col.status)
+          .filter((o) => (!lateOnly || waitedMin(o) > LATE_AFTER_MIN) && (!tableQuery || String(o.table) === tableQuery.trim()))
+          .sort((a, b) => a.createdAt - b.createdAt); // oldest first
+        const Empty = empty[col.status].icon;
         return (
-          <div key={col.status} className="rounded-[28px] bg-[#E9DFC9]/60 p-3">
-            <div className="flex items-center justify-between px-2 pb-3 pt-1">
+          <div key={col.status} className="flex h-[calc(100vh-220px)] min-h-[calc(100vh-220px)] flex-col rounded-[28px] border border-[rgba(27,47,42,0.08)] bg-[#EAE2D0] p-3">
+            <div className="flex shrink-0 items-center justify-between px-2 pb-3 pt-1">
               <h2 className="flex items-center gap-2 text-sm font-semibold">
                 <span className={`size-2.5 rounded-full ${col.dot}`} />
                 {col.title}
               </h2>
               <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold">{list.length}</span>
             </div>
-            <ul className="space-y-3">
-              {list.map((o) => (
-                <OrderCard key={o.id} order={o} action={col.action!} late={waitedMin(o) > LATE_AFTER_MIN} waited={waitedMin(o)} onAdvance={() => advanceOrder(o.id)} />
-              ))}
-            </ul>
-            {all === null && (
-              <div className="space-y-3" aria-busy="true" aria-label="Loading orders">
-                <Skeleton className="h-40 rounded-3xl bg-white" />
-                <Skeleton className="h-32 rounded-3xl bg-white" />
-              </div>
-            )}
-            {all !== null && list.length === 0 && (
-              <p className="px-2 py-8 text-center text-sm text-[#1B2F2A]/50">No orders</p>
-            )}
+            <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+              <ul className="space-y-3">
+                {list.map((o) => (
+                  <OrderCard
+                    key={o.id}
+                    order={o}
+                    action={col.action!}
+                    waited={waitedMin(o)}
+                    fresh={col.status === "new" && openedAt !== null && o.createdAt > openedAt && waitedMin(o) <= 1}
+                    onAdvance={() => advanceOrder(o.id)}
+                  />
+                ))}
+              </ul>
+              {all === null && (
+                <div className="space-y-3" aria-busy="true" aria-label="Loading orders">
+                  <Skeleton className="h-40 rounded-3xl bg-white" />
+                  <Skeleton className="h-32 rounded-3xl bg-white" />
+                </div>
+              )}
+              {all !== null && list.length === 0 && (
+                <div className="flex flex-col items-center px-4 py-16 text-center text-[#1B2F2A]/45">
+                  <Empty className="size-10" strokeWidth={1.5} />
+                  <p className="mt-3 text-sm font-semibold">No orders</p>
+                  <p className="mt-1 text-xs">{empty[col.status].hint}</p>
+                </div>
+              )}
+            </div>
           </div>
         );
       })}
@@ -307,23 +348,36 @@ export function DashboardView() {
           <>
             <div className="mb-5 flex items-center gap-3">
               <button
+                role="switch"
+                aria-checked={lateOnly}
                 onClick={() => setLateOnly((v) => !v)}
-                className={`h-10 rounded-full px-5 text-sm font-semibold ${
-                  lateOnly ? "bg-red-600 text-white" : "bg-white text-[#1B2F2A]/75 hover:bg-[#E9DFC9]"
+                className={`flex h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold ${
+                  lateOnly ? "bg-[#1B2F2A] text-[#F5EFE2]" : "bg-white text-[#1B2F2A]/75 hover:bg-[#E9DFC9]"
                 }`}
               >
-                Late only · {late}
+                <span className="size-2.5 rounded-full bg-red-500" />
+                Late only
+                <span className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${lateOnly ? "bg-white/20" : "bg-[#F5EFE2]"}`}>{late}</span>
               </button>
-              <input
-                value={tableQuery}
-                onChange={(e) => setTableQuery(e.target.value.replace(/\D/g, ""))}
-                inputMode="numeric"
-                placeholder="Table no."
-                aria-label="Filter by table number"
-                className="h-10 w-32 rounded-full border border-[#1B2F2A]/15 bg-white px-4 text-sm outline-none focus:border-[#B5502A]"
-              />
-              <p className="ml-auto text-sm text-[#1B2F2A]/60">
-                {orders.length} live · oldest first · cards show minutes waiting
+              <div className="relative">
+                <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-[#1B2F2A]/55" />
+                <input
+                  value={tableQuery}
+                  onChange={(e) => setTableQuery(e.target.value.replace(/\D/g, ""))}
+                  inputMode="numeric"
+                  placeholder="Table no."
+                  aria-label="Filter by table number"
+                  className="h-11 w-44 rounded-full border border-[#1B2F2A]/15 bg-white pl-10 pr-4 text-sm outline-none placeholder:text-[#1B2F2A]/55 focus:border-[#B5502A]"
+                />
+              </div>
+              <p className="ml-auto flex items-center gap-2 text-sm font-medium text-[#1B2F2A]/70">
+                <span className="relative flex size-2.5">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                  <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
+                </span>
+                Live
+                <span className="text-[#1B2F2A]/45">·</span>
+                {orders.length} active {orders.length === 1 ? "order" : "orders"}
               </p>
             </div>
             {board}

@@ -217,6 +217,42 @@ export async function clearTable(id: number): Promise<string | null> {
   return (await res.json().catch(() => null))?.error ?? "Could not clear the table";
 }
 
+// ---- the guest's latest order, so the menu can link back to its progress ----
+
+const lastKey = (tableToken: string) => `parosa:last-order:${tableToken}`;
+const LAST_EVENT = "parosa:last-order";
+
+function rememberOrder(tableToken: string, id: string) {
+  try {
+    localStorage.setItem(lastKey(tableToken), id);
+    window.dispatchEvent(new Event(LAST_EVENT));
+  } catch {
+    /* storage blocked: the pill just will not show */
+  }
+}
+
+/** Id of the order this phone placed most recently at this table, or null. */
+export function useLastOrderId(tableToken: string): string | null {
+  return useSyncExternalStore(
+    (cb) => {
+      window.addEventListener(LAST_EVENT, cb);
+      window.addEventListener("storage", cb);
+      return () => {
+        window.removeEventListener(LAST_EVENT, cb);
+        window.removeEventListener("storage", cb);
+      };
+    },
+    () => {
+      try {
+        return localStorage.getItem(lastKey(tableToken));
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+}
+
 // ---- actions ----
 
 export async function placeOrder(input: {
@@ -233,6 +269,7 @@ export async function placeOrder(input: {
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Could not place order");
   const order = fromApi((await res.json()) as ApiOrder);
   oneCache.set(order.id, order); // the order page can show it right away
+  rememberOrder(input.tableToken, order.id);
   return order.id;
 }
 

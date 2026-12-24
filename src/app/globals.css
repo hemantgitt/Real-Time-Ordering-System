@@ -136,3 +136,11 @@
   from { opacity: 0; transform: translateY(-12px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes order-in {
+  from { opacity: 0; transform: translateY(-14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes order-ring {
+  0%, 60% { box-shadow: 0 0 0 3px rgba(181, 80, 42, 0.75); }
+  100% { box-shadow: 0 0 0 3px rgba(181, 80, 42, 0); }
+}
