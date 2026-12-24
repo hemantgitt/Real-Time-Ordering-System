@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import Link from "next/link";
 import { ChevronDown, Copy, Download, Printer } from "lucide-react";
-import { Toaster, toast } from "@/components/toast";
+import { toast } from "@/components/toast";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type Table = { id: number; token: string };
 
@@ -134,7 +134,8 @@ function Logo() {
   );
 }
 
-export function QrCentre({ tables }: { tables: Table[] }) {
+export function QrCentre({ tables: loaded }: { tables: Table[] | null }) {
+  const tables = loaded ?? [];
   const base = useBaseUrl();
   const [only, setOnly] = useState<number | null>(null); // printing one card (A6) instead of all (A4, 4 per page)
 
@@ -173,12 +174,12 @@ export function QrCentre({ tables }: { tables: Table[] }) {
   const pages = Array.from({ length: Math.ceil(tables.length / 4) }, (_, i) => tables.slice(i * 4, i * 4 + 4));
 
   return (
-    <main className="min-h-screen bg-[#F5EFE2] p-8 text-[#1B2F2A]" data-only={only ?? undefined}>
+    <div className="text-[#1B2F2A]" data-only={only ?? undefined}>
       <style>{`
         .qr-mark { display: none; }
         @media print {
           @page { size: ${only ? "A6" : "A4"}; margin: ${only ? "0" : "10mm"}; }
-          html, body, main { background: #fff !important; }
+          html, body, main, .dash-root { background: #fff !important; }
           * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
           main { padding: 0 !important; }
           .qr-hide { display: none !important; }
@@ -201,7 +202,6 @@ export function QrCentre({ tables }: { tables: Table[] }) {
           .qr-wrap[data-table="${only}"] .qr-mark { display: none; }` : ""}
         }
       `}</style>
-      <Toaster />
 
       <header className="qr-hide mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -209,9 +209,6 @@ export function QrCentre({ tables }: { tables: Table[] }) {
           <p className="mt-1 text-sm text-[#1B2F2A]/65">Each code opens the menu for one table. Print them and place one on every table.</p>
         </div>
         <div className="flex gap-3">
-          <Link href="/dashboard" className="flex h-11 items-center rounded-full border border-[#1B2F2A]/20 px-5 text-sm font-semibold hover:bg-[#E9DFC9]">
-            Back to dashboard
-          </Link>
           <button onClick={() => print(null)} className="flex h-11 items-center gap-2 rounded-full bg-[#B5502A] px-6 text-sm font-semibold text-white hover:bg-[#9d4423]">
             <Printer className="size-4" />
             Print all
@@ -239,6 +236,13 @@ export function QrCentre({ tables }: { tables: Table[] }) {
         <button onClick={() => picked && print(picked.id)} disabled={!picked || !base} className={tool}><Printer className="size-4" />Print this card</button>
       </section>
 
+      {loaded === null && (
+        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading tables">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="aspect-[3/4] rounded-3xl bg-white" />
+          ))}
+        </div>
+      )}
       <ul className="qr-grid grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
         {pages.map((page, n) => (
           <li key={n} className="qr-sheet contents list-none">
@@ -250,6 +254,6 @@ export function QrCentre({ tables }: { tables: Table[] }) {
           </li>
         ))}
       </ul>
-    </main>
+    </div>
   );
 }
