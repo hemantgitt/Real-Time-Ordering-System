@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, useTables, type StoredOrder } from "@/lib/order-store";
-import { Flame, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { ChevronRight, CircleCheck, ClipboardList, Flame, IndianRupee, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, Users, Wallet, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast, Toaster } from "@/components/toast";
 import { FoodPhoto } from "@/components/food-photo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { menuById } from "@/lib/menu";
@@ -13,7 +15,6 @@ import { inr, subtotalOf } from "@/lib/pricing";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MenuSection } from "./menu-section";
 import { TablesSection } from "./tables-section";
-import { topItemsToday } from "@/lib/orders";
 
 type Order = StoredOrder;
 type OrderStatus = "new" | "preparing" | "ready";
@@ -45,16 +46,32 @@ const columns: { status: OrderStatus; title: string; action: string | null; dot:
   { status: "ready", title: "Ready", action: "Mark served", dot: "bg-emerald-600" },
 ];
 
-function Stat({ label, value, hint, loading }: { label: string; value: string; hint: string; loading?: boolean }) {
+const CARD = "rounded-[20px] border border-[rgba(27,47,42,0.06)] bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)]";
+
+/** "▲ 12% vs yesterday" in green, "▼ 5% vs yesterday" in red. Needs yesterday's figure to compare with. */
+function trendOf(now: number, before: number): { up: boolean; text: string } | null {
+  if (before <= 0) return null;
+  const pct = Math.round(((now - before) / before) * 100);
+  return { up: pct >= 0, text: `${pct >= 0 ? "▲" : "▼"} ${Math.abs(pct)}% vs yesterday` };
+}
+
+function Stat({ label, value, icon: Icon, trend, note, loading }: { label: string; value: string; icon: LucideIcon; trend?: { up: boolean; text: string } | null; note?: string; loading?: boolean }) {
   return (
-    <div className="rounded-3xl bg-white p-5 shadow-sm">
-      <p className="text-sm font-medium text-[#1B2F2A]/60">{label}</p>
+    <div className={CARD}>
+      <div className="flex items-start justify-between">
+        <p className="text-sm font-medium text-[#1B2F2A]/60">{label}</p>
+        <span className="flex size-9 items-center justify-center rounded-full bg-[#F5EFE2] text-emerald-700">
+          <Icon className="size-4" />
+        </span>
+      </div>
       {loading ? (
-        <Skeleton className="mt-2 h-9 w-28" />
+        <Skeleton className="mt-2 h-10 w-28" />
       ) : (
-        <p className="mt-2 text-3xl font-bold tracking-tight">{value}</p>
+        <p className="mt-2 text-4xl font-bold tracking-tight tabular-nums">{value}</p>
       )}
-      <p className="mt-1 text-xs text-[#1B2F2A]/50">{hint}</p>
+      <p className={`mt-1 text-xs font-medium ${trend ? (trend.up ? "text-emerald-700" : "text-red-600") : "text-[#1B2F2A]/50"}`}>
+        {loading ? "\u00a0" : (trend?.text ?? note ?? "No data for yesterday")}
+      </p>
     </div>
   );
 }
@@ -110,7 +127,6 @@ export function DashboardView() {
   const all = useOrders();
   const tables = useTables();
   const orders = (all ?? []).filter((o) => o.status !== "served");
-  const servedOrders = (all ?? []).filter((o) => o.status === "served");
   const now = useSyncExternalStore(subscribeClock, clockNow, clockServer);
   const waitedMin = (o: Order) => (now ? (now - o.createdAt) / 60_000 : 0);
 
@@ -122,10 +138,18 @@ export function DashboardView() {
   const sales = todayOrders.reduce((s, o) => s + subtotalOf(o.items), 0);
   const averageOrder = orderCount > 0 ? Math.round(sales / orderCount) : 0;
   const activeTables = (tables ?? []).filter((t) => t.status === "occupied").length;
-  // Earlier sales plus every order in state (live and served this session).
-  const sold = new Map(topItemsToday.map((t) => [t.menuId, t.sold]));
-  for (const o of [...servedOrders, ...orders])
-    for (const i of o.items) sold.set(i.menuId, (sold.get(i.menuId) ?? 0) + i.qty);
+  // Same stretch of yesterday (midnight until this time of day), for the "vs yesterday" lines.
+  const yStart = new Date(startOfToday);
+  yStart.setDate(yStart.getDate() - 1);
+  const yEnd = yStart.getTime() + (now - startOfToday);
+  const yOrders = now ? (all ?? []).filter((o) => o.createdAt >= yStart.getTime() && o.createdAt < yEnd) : [];
+  const ySales = yOrders.reduce((s, o) => s + subtotalOf(o.items), 0);
+  const yAverage = yOrders.length > 0 ? ySales / yOrders.length : 0;
+
+  // Top 5 and hourly sales come from the very same orders as the cards above.
+  const sold = new Map<string, number>();
+  for (const o of todayOrders) for (const i of o.items) sold.set(i.menuId, (sold.get(i.menuId) ?? 0) + i.qty);
+  const itemsToday = [...sold.values()].reduce((s, n) => s + n, 0);
   const topItems = [...sold]
     .flatMap(([menuId, n]) => {
       const item = menuById.get(menuId);
@@ -133,7 +157,18 @@ export function DashboardView() {
     })
     .sort((a, b) => b.sold - a.sold)
     .slice(0, 5);
-  const maxSold = Math.max(...topItems.map((t) => t.sold));
+  const topTotal = topItems.reduce((s, t) => s + t.sold, 0);
+  const maxSold = Math.max(1, ...topItems.map((t) => t.sold));
+
+  const nowHour = now ? new Date(now).getHours() : 0;
+  const firstHour = Math.min(10, nowHour);
+  const hourly = Array.from({ length: Math.max(nowHour, firstHour + 1) - firstHour + 1 }, (_, k) => {
+    const h = firstHour + k;
+    const total = todayOrders
+      .filter((o) => new Date(o.createdAt).getHours() === h)
+      .reduce((s, o) => s + subtotalOf(o.items), 0);
+    return { hour: `${h % 12 || 12}${h < 12 ? "a" : "p"}`, sales: total };
+  });
 
   const board = (
     <section className="grid grid-cols-3 gap-5">
@@ -171,13 +206,28 @@ export function DashboardView() {
     </section>
   );
 
+  // Tell staff when a new order arrives. The first load only sets the starting point.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (all === null) return;
+    if (seen.current) {
+      const fresh = all.filter((o) => !seen.current!.has(o.id));
+      if (fresh.length === 1) {
+        const o = fresh[0];
+        toast(`New order from Table ${o.table} · ${o.items.reduce((n, i) => n + i.qty, 0)} items · ${inr(subtotalOf(o.items))}`);
+      } else if (fresh.length > 1) toast(`${fresh.length} new orders arrived`);
+    }
+    seen.current = new Set(all.map((o) => o.id));
+  }, [all]);
+
   const late = orders.filter((o) => waitedMin(o) > LATE_AFTER_MIN).length;
 
   return (
     <div className="flex min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
+      <Toaster />
       <aside className="sticky top-0 flex h-screen w-60 shrink-0 flex-col bg-[#1B2F2A] p-5 text-[#F5EFE2]">
         <div className="px-2 pb-8 pt-2">
-          <p className="font-heading text-2xl font-bold">Saffron Table</p>
+          <p className="font-heading text-2xl font-bold">Parosa</p>
           <p className="text-xs text-[#F5EFE2]/60">Staff dashboard</p>
         </div>
         <nav className="space-y-1">
@@ -214,10 +264,30 @@ export function DashboardView() {
       </aside>
 
       <main className="min-w-0 flex-1 p-8">
-        <header className="mb-6 flex items-end justify-between">
-          <h1 className="font-heading text-3xl font-bold">{section}</h1>
-          <p className="text-sm text-[#1B2F2A]/60">Sample data · no database yet</p>
-        </header>
+        {section === "Overview" ? (
+          <header className="mb-6 flex items-start justify-between">
+            <div>
+              <h1 className="font-heading text-3xl font-bold">Overview</h1>
+              <p className="mt-1 h-5 text-sm text-[#1B2F2A]/60">
+                {now ? new Date(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }) : ""}
+              </p>
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+                <span className="relative flex size-2.5">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60" />
+                  <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
+                </span>
+                Live
+              </span>
+            </div>
+          </header>
+        ) : (
+          <header className="mb-6 flex items-end justify-between">
+            <h1 className="font-heading text-3xl font-bold">{section}</h1>
+            <p className="text-sm text-[#1B2F2A]/60">Sample data · no database yet</p>
+          </header>
+        )}
 
         {section === "Live orders" ? (
           <>
@@ -250,31 +320,66 @@ export function DashboardView() {
           <TablesSection tables={tables} orders={all ?? []} now={now} />
         ) : (
           <>
-            <section className="grid grid-cols-4 gap-4">
-              <Stat loading={all === null} label="Today's sales" value={inr(sales)} hint="Orders placed since midnight" />
-              <Stat loading={all === null} label="Orders" value={String(orderCount)} hint={`${orders.length} still in progress`} />
-              <Stat loading={all === null} label="Average order" value={inr(averageOrder)} hint={orderCount > 0 ? "Sales ÷ orders today" : "No orders yet today"} />
-              <Stat loading={tables === null} label="Active tables" value={String(activeTables)} hint="Guests seated, billing not done" />
+            <section className="grid grid-cols-4 gap-6">
+              <Stat loading={all === null} icon={IndianRupee} label="Today's sales" value={inr(sales)} trend={trendOf(sales, ySales)} />
+              <Stat loading={all === null} icon={ClipboardList} label="Orders" value={String(orderCount)} trend={trendOf(orderCount, yOrders.length)} />
+              <Stat loading={all === null} icon={Wallet} label="Average order" value={inr(averageOrder)} trend={trendOf(averageOrder, yAverage)} />
+              <Stat loading={tables === null} icon={Users} label="Active tables" value={String(activeTables)} note={`of ${tables?.length ?? 0} tables`} />
             </section>
 
             <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] gap-6">
               <div className="space-y-6">
-                <section className="grid grid-cols-3 gap-4">
-                  {columns.map((col) => {
-                    const list = orders.filter((o) => o.status === col.status);
-                    return (
-                      <div key={col.status} className="rounded-3xl bg-white p-5 shadow-sm">
-                        <p className="flex items-center gap-2 text-sm font-medium text-[#1B2F2A]/70">
-                          <span className={`size-2.5 rounded-full ${col.dot}`} />
-                          {col.title}
-                        </p>
-                        <p className="mt-2 text-4xl font-bold tabular-nums">{list.length}</p>
-                      </div>
-                    );
-                  })}
+                <section className={`${CARD} flex items-center !p-4`} aria-label="Order pipeline">
+                  <p className="w-28 shrink-0 pl-2 text-sm font-semibold text-[#1B2F2A]/60">Order pipeline</p>
+                  {columns.map((col, i) => (
+                    <div key={col.status} className="flex flex-1 items-center">
+                      {i > 0 && <ChevronRight className="mx-1 size-4 shrink-0 text-[#1B2F2A]/25" strokeWidth={1.5} />}
+                      <Link
+                        href="/dashboard/live-orders"
+                        className="flex flex-1 items-center justify-center gap-3 rounded-2xl px-3 py-2 transition-colors hover:bg-[#F5EFE2]"
+                      >
+                        <span className={`size-2.5 rounded-full ${col.dot}`} />
+                        <span className="text-sm font-medium text-[#1B2F2A]/70">{col.title}</span>
+                        <span className="text-2xl font-bold tabular-nums">{all === null ? "–" : orders.filter((o) => o.status === col.status).length}</span>
+                      </Link>
+                    </div>
+                  ))}
                 </section>
 
-                <section className="rounded-[28px] bg-white p-6 shadow-sm">
+                <section className={CARD}>
+                  <div className="flex items-baseline justify-between">
+                    <h2 className="font-heading text-xl font-bold">Sales today</h2>
+                    <p className="text-sm text-[#1B2F2A]/55">{inr(sales)} · by hour</p>
+                  </div>
+                  <div className="mt-4 h-60">
+                    {/* Drawn only in the browser: the chart makes random ids, which must not be baked into the prerender. */}
+                    {!now ? (
+                      <Skeleton className="size-full rounded-2xl" />
+                    ) : (
+                    <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 600, height: 240 }}>
+                      <AreaChart data={hourly} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+                        <defs>
+                          <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#B5502A" stopOpacity={0.28} />
+                            <stop offset="100%" stopColor="#B5502A" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid vertical={false} stroke="rgba(27,47,42,0.08)" />
+                        <XAxis dataKey="hour" axisLine={false} tickLine={false} tick={{ fontSize: 12, fill: "rgba(27,47,42,0.5)" }} />
+                        <YAxis hide domain={[0, "auto"]} />
+                        <Tooltip
+                          cursor={{ stroke: "rgba(27,47,42,0.15)" }}
+                          formatter={(v) => [inr(Number(v)), "Sales"]}
+                          contentStyle={{ borderRadius: 12, border: "1px solid rgba(27,47,42,0.08)", boxShadow: "none", fontSize: 12 }}
+                        />
+                        <Area type="monotone" dataKey="sales" stroke="#B5502A" strokeWidth={2.5} fill="url(#salesFill)" dot={false} activeDot={{ r: 4, fill: "#B5502A", stroke: "#fff", strokeWidth: 2 }} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                    )}
+                  </div>
+                </section>
+
+                <section className={CARD}>
                   <div className="flex items-center justify-between">
                     <h2 className="font-heading text-xl font-bold">Needs attention</h2>
                     <Link href="/dashboard/live-orders" className="text-sm font-semibold text-[#B5502A] hover:underline">
@@ -287,7 +392,13 @@ export function DashboardView() {
                       .sort((a, b) => a.createdAt - b.createdAt)
                       .slice(0, 5);
                     if (urgent.length === 0)
-                      return <p className="py-8 text-center text-sm text-[#1B2F2A]/55">Nothing is running late.</p>;
+                      return (
+                        <div className="flex flex-col items-center py-8 text-center">
+                          <CircleCheck className="size-10 text-emerald-600" strokeWidth={1.5} />
+                          <p className="mt-3 font-semibold">All caught up</p>
+                          <p className="mt-1 text-sm text-[#1B2F2A]/50">No order has waited more than {LATE_AFTER_MIN} minutes.</p>
+                        </div>
+                      );
                     return (
                       <ul className="mt-4 divide-y divide-[#1B2F2A]/10">
                         {urgent.map((o) => (
@@ -310,7 +421,7 @@ export function DashboardView() {
                 </section>
               </div>
 
-              <aside className="h-fit rounded-[28px] bg-white p-5 shadow-sm">
+              <aside className={`${CARD} h-fit`}>
                 <h2 className="font-heading text-xl font-bold">Top 5 today</h2>
                 <ol className="mt-4 space-y-4">
                   {topItems.map(({ item, sold }, idx) => (
@@ -327,6 +438,11 @@ export function DashboardView() {
                     </li>
                   ))}
                 </ol>
+                {all !== null && (
+                  <p className="mt-5 border-t border-[rgba(27,47,42,0.06)] pt-4 text-xs text-[#1B2F2A]/50">
+                    {topTotal} of {itemsToday} items sold today
+                  </p>
+                )}
               </aside>
             </div>
           </>

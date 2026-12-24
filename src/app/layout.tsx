@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Saffron Table",
+  title: "Parosa",
   description: "Scan the QR code on your table to see the menu and order.",
 };
 

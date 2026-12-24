@@ -124,7 +124,7 @@ function subscribeList(cb: () => void) {
   };
 }
 
-/** All of the last 24 hours' orders, or null until they have loaded. Staff only. */
+/** All of the last 48 hours' orders, or null until they have loaded. Staff only. */
 export function useOrders(): StoredOrder[] | null {
   return useSyncExternalStore(subscribeList, () => listCache, () => null);
 }

@@ -8,7 +8,7 @@ import { db } from "@/lib/db";
 import { getStaff } from "@/lib/supabase/server";
 import { PrintButton } from "./print-button";
 
-export const metadata: Metadata = { title: "Saffron Table — Table QR codes" };
+export const metadata: Metadata = { title: "Parosa — Table QR codes" };
 
 async function Sheet() {
   // Per-request page: opt out of prerendering first, because the auth library reads the clock.
@@ -45,7 +45,7 @@ async function Sheet() {
       <ul className="grid grid-cols-4 gap-4 print:grid-cols-3">
         {codes.map(({ table, url, svg }) => (
           <li key={table.id} className="break-inside-avoid rounded-3xl bg-white p-5 text-center shadow-sm print:shadow-none print:ring-1 print:ring-black/20">
-            <p className="font-heading text-xl font-bold">Saffron Table</p>
+            <p className="font-heading text-xl font-bold">Parosa</p>
             <div className="mx-auto my-3 size-44" dangerouslySetInnerHTML={{ __html: svg }} />
             <p className="text-2xl font-bold">Table {table.id}</p>
             <p className="mt-1 text-xs text-[#1B2F2A]/55">Scan to see the menu and order</p>

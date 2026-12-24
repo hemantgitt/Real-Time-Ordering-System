@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { MenuSkeleton } from "./menu-skeleton";
 import { MenuView } from "./menu-view";
 
-export const metadata: Metadata = { title: "Saffron Table — Menu" };
+export const metadata: Metadata = { title: "Parosa — Menu" };
 
 // A table's number and token do not change, so repeat visits (and "Order more") skip the database.
 async function getTable(token: string) {
@@ -22,7 +22,7 @@ async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F5EFE2] p-8 text-center text-[#1B2F2A]">
         <div>
-          <h1 className="font-heading text-2xl font-bold">Saffron Table</h1>
+          <h1 className="font-heading text-2xl font-bold">Parosa</h1>
           <p className="mt-2 text-sm">This table link isn&apos;t valid. Please scan the QR code on your table again.</p>
         </div>
       </main>

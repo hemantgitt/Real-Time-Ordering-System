@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { confirmToast, toast } from "@/components/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 import { inr, subtotalOf } from "@/lib/pricing";
 import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store";
@@ -32,11 +33,14 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
   });
   const count = (s: State) => rows.filter((r) => r.state === s).length;
 
-  async function clear(id: number) {
-    if (!window.confirm(`Billing done and guests left? Table ${id} will be marked Free.`)) return;
-    setBusy(id);
-    setError((await clearTable(id)) ?? "");
-    setBusy(null);
+  function clear(id: number) {
+    confirmToast(`Billing done and guests left? Table ${id} will be marked Free.`, "Clear table", async () => {
+      setBusy(id);
+      const err = await clearTable(id);
+      setError(err ?? "");
+      toast(err ?? `Table ${id} is free now`, { tone: err ? "error" : "info" });
+      setBusy(null);
+    });
   }
 
   if (tables === null)

@@ -210,7 +210,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
       <div className="relative mx-auto min-h-screen w-full max-w-[430px] pb-32">
         <header className="flex h-16 items-center justify-between rounded-b-[24px] bg-[#1B2F2A] pl-5 pr-3 text-[#F5EFE2]">
           <div className="flex items-center gap-3">
-            <h1 className="font-heading text-xl font-bold tracking-tight">Saffron Table</h1>
+            <h1 className="font-heading text-xl font-bold tracking-tight">Parosa</h1>
             <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium">Table {table}</span>
           </div>
           <button
@@ -382,7 +382,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
           >
             <SheetHeader className="px-6 pb-3 pt-6">
               <SheetTitle className="font-heading text-2xl font-bold">Your cart</SheetTitle>
-              <SheetDescription className="text-[#1B2F2A]/65">Saffron Table · Table {table}</SheetDescription>
+              <SheetDescription className="text-[#1B2F2A]/65">Parosa · Table {table}</SheetDescription>
             </SheetHeader>
 
             <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">
