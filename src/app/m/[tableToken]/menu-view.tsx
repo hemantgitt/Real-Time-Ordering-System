@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Clock, Flame, Loader2, Minus, Plus, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,7 @@ import {
 import { FoodPhoto } from "@/components/food-photo";
 import { VegMark } from "@/components/veg-mark";
 import { categories, checkOptions, menu, menuById, optionLabels, type Category, type MenuItem } from "@/lib/menu";
-import { placeOrder } from "@/lib/order-store";
+import { placeOrder, useLastOrderId, useOrder } from "@/lib/order-store";
 import { billOf, inr, unitPriceOf } from "@/lib/pricing";
 
 const NOTE_MAX = 200;
@@ -69,14 +70,20 @@ function Spice({ level }: { level: number }) {
 /** Cover photo for the hero; a dark green gradient if the file is missing. */
 function HeroCover() {
   const [failed, setFailed] = useState(false);
+  const ref = useRef<HTMLImageElement>(null);
+  // If the file failed before the page was interactive, onError never fired: check once on mount.
+  useEffect(() => {
+    const img = ref.current;
+    if (img?.complete && img.naturalWidth === 0) setFailed(true);
+  }, []);
   return (
     <>
       <div className="absolute inset-0 bg-gradient-to-br from-[#1B2F2A] to-[#33564c]" />
       {!failed && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src="/menu/cover.jpg" alt="" onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
+        <img ref={ref} src="/menu/cover.svg" alt="" onError={() => setFailed(true)} className="absolute inset-0 size-full object-cover" />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/25 to-black/10" />
     </>
   );
 }
@@ -93,6 +100,32 @@ function Logo({ size }: { size: string }) {
         <img src="/logo.png" alt="Parosa logo" onError={() => setFailed(true)} className="size-full object-cover" />
       )}
     </span>
+  );
+}
+
+const trackText: Record<string, string> = { new: "Order received", preparing: "Being prepared", ready: "Ready to serve" };
+
+/** "Track your order" pill: how a guest gets back to the progress page after "Order more". */
+function TrackPill({ id, lifted }: { id: string; lifted: boolean }) {
+  const order = useOrder(id);
+  if (!order || order.status === "served") return null;
+  return (
+    <Link
+      href={`/order/${id}`}
+      className={`fixed inset-x-0 z-20 mx-auto flex h-12 w-[calc(100%-2rem)] max-w-[398px] items-center justify-between rounded-full border border-[#1B2F2A]/10 bg-white pl-4 pr-3 shadow-lg transition-[bottom] duration-300 motion-reduce:transition-none ${
+        lifted ? "bottom-24" : "bottom-4"
+      } ${press}`}
+    >
+      <span className="flex items-center gap-2.5 text-sm">
+        <span className="relative flex size-2.5">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-[#B5502A] opacity-60 motion-reduce:animate-none" />
+          <span className="relative inline-flex size-2.5 rounded-full bg-[#B5502A]" />
+        </span>
+        <span className="font-semibold">Your order</span>
+        <span className="text-[#1B2F2A]/65">· {trackText[order.status]}</span>
+      </span>
+      <span className="text-sm font-semibold text-[#B5502A]">Track →</span>
+    </Link>
   );
 }
 
@@ -246,6 +279,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
     setDetailOpen(true);
   };
 
+  const lastOrderId = useLastOrderId(tableToken);
   const cartLines = Object.values(cart);
   const count = cartLines.reduce((a, l) => a + l.qty, 0);
   const qtyOf = (menuId: string) => cartLines.filter((l) => l.menuId === menuId).reduce((a, l) => a + l.qty, 0);
@@ -413,6 +447,8 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
         )}
 
         <p className="px-4 pb-2 pt-10 text-center text-xs text-[#1B2F2A]/45">Powered by Parosa</p>
+
+        {lastOrderId && <TrackPill id={lastOrderId} lifted={count > 0} />}
 
         {/* Order bar: slides up on the first add. */}
         <div

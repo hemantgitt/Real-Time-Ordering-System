@@ -43,18 +43,22 @@ export const menu: MenuItem[] = [
   { id: "s1", category: "Starters", name: "Paneer Tikka", description: "Charred cottage cheese, mint chutney, onion salad", price: 285, veg: true, image: "/menu/panner-tika.webp", emoji: "🧀", prepMinutes: 15, spice: 2, isPopular: true, options: [portion(100), spiceLevel, addons(["mint-chutney", "Extra mint chutney", 20], ["onion-salad", "Onion salad", 25])] },
   { id: "s2", category: "Starters", name: "Chicken 65", description: "Crisp fried chicken with curry leaf and green chilli", price: 325, veg: false, image: "/menu/checken-65.webp", emoji: "🍗", prepMinutes: 15, spice: 3, options: [portion(120), spiceLevel, addons(["mint-dip", "Mint dip", 20], ["lime", "Extra lime wedges", 10])] },
   { id: "s3", category: "Starters", name: "Hara Bhara Kebab", description: "Spinach and pea patties, tamarind glaze", price: 245, veg: true, image: "/menu/hara-bhara-kabab.webp", emoji: "🥬", prepMinutes: 12, spice: 1 },
+  { id: "s4", category: "Starters", name: "Chilly Potato", description: "Crisp potato fingers tossed in a spicy, tangy chilli sauce", price: 195, veg: true, image: "/menu/chilly-potatos.jpg", emoji: "🥔", prepMinutes: 12, spice: 2 },
 
   { id: "m1", category: "Mains", name: "Butter Chicken", description: "Tandoori chicken in a silky tomato-butter gravy", price: 425, veg: false, image: "/menu/butterchicken.jpg", emoji: "🍛", prepMinutes: 25, spice: 1, isPopular: true, options: [portion(150), spiceLevel, addons(["extra-gravy", "Extra gravy", 40], ["butter-naan", "Butter naan", 45])] },
   { id: "m2", category: "Mains", name: "Dal Makhani", description: "Slow-cooked black lentils finished with cream", price: 345, veg: true, image: "/menu/dalmakhani.webp", emoji: "🥣", prepMinutes: 20, spice: 1, options: [portion(120), addons(["butter-naan", "Butter naan", 45], ["extra-cream", "Extra cream", 25])] },
   { id: "m3", category: "Mains", name: "Biryani", description: "Fragrant saffron basmati layered with slow-cooked masala, raita", price: 495, veg: false, image: "/menu/biryani.png", emoji: "🍚", prepMinutes: 30, spice: 2, isPopular: true, options: [portion(170), spiceLevel, addons(["extra-raita", "Extra raita", 30], ["boiled-egg", "Boiled egg", 25])] },
+  { id: "m4", category: "Mains", name: "Naan", description: "Soft tandoor-baked bread brushed with garlic and herbs", price: 55, veg: true, image: "/menu/naan.webp", emoji: "🫓", prepMinutes: 8, spice: 0 },
 
   { id: "d1", category: "Drinks", name: "Masala Chai", description: "Strong tea simmered with ginger and cardamom", price: 95, veg: true, image: "/menu/masala-chai.webp", emoji: "🍵", prepMinutes: 5, spice: 0 },
   { id: "d2", category: "Drinks", name: "Sweet Lassi", description: "Thick chilled yoghurt drink, rose and pistachio", price: 135, veg: true, image: "/menu/sweet-lassi.jpg", emoji: "🥛", prepMinutes: 5, spice: 0, isPopular: true },
   { id: "d3", category: "Drinks", name: "Fresh Lime Soda", description: "Sweet, salted or mixed, over crushed ice", price: 110, veg: true, image: u("photo-1523371054106-bbf80586c38c"), emoji: "🍋", prepMinutes: 5, spice: 0 },
+  { id: "d4", category: "Drinks", name: "Cold Coffee", description: "Chilled coffee blended with milk and ice, finished with cream", price: 150, veg: true, image: "/menu/cold-coffe.jpg", emoji: "🧋", prepMinutes: 5, spice: 0 },
 
   { id: "e1", category: "Desserts", name: "Gulab Jamun", description: "Two warm milk dumplings in cardamom syrup", price: 145, veg: true, image: "/menu/gulab-jamun.jpg", emoji: "🍮", prepMinutes: 10, spice: 0, isPopular: true },
   { id: "e2", category: "Desserts", name: "Kulfi Falooda", description: "Pistachio kulfi, vermicelli, basil seeds, rose syrup", price: 185, veg: true, image: "/menu/kulfi-faluda.avif", emoji: "🍨", prepMinutes: 8, spice: 0 },
   { id: "e3", category: "Desserts", name: "Rasmalai", description: "Soft cheese discs in chilled saffron milk", price: 165, veg: true, image: "/menu/rasmalai.webp", emoji: "🥮", prepMinutes: 8, spice: 0 },
+  { id: "e4", category: "Desserts", name: "Gajar Halwa", description: "Slow-cooked grated carrot pudding with almonds and khoya", price: 175, veg: true, image: "/menu/gajar-halwa.jpg", emoji: "🥕", prepMinutes: 5, spice: 0 },
 ];
 
 /** Look an item up by its id. */
