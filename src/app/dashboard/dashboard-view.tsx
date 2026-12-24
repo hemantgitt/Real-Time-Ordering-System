@@ -1,8 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, type StoredOrder } from "@/lib/order-store";
-import { Flame, LogOut, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Flame, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { menu, type MenuItem } from "@/lib/menu";
 import { supabaseBrowser } from "@/lib/supabase/browser";
@@ -193,6 +194,13 @@ export function DashboardView() {
               {name}
             </button>
           ))}
+          <Link
+            href="/dashboard/qr"
+            className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-[#F5EFE2]/75 transition-colors hover:bg-white/10"
+          >
+            <QrCode className="size-4" />
+            QR codes
+          </Link>
         </nav>
         <button
           onClick={async () => {
