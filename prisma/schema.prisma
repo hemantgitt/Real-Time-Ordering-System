@@ -30,10 +30,17 @@ model MenuItem {
   orderItems  OrderItem[]
 }
 
+enum TableStatus {
+  free
+  occupied // guests are seated; stays until staff clears the table after billing
+}
+
 model Table {
-  id     Int     @id // the table number printed on the table
-  token  String  @unique // random, unguessable; this is what the QR code contains
-  orders Order[]
+  id            Int         @id // the table number printed on the table
+  token         String      @unique // random, unguessable; this is what the QR code contains
+  status        TableStatus @default(free)
+  occupiedSince DateTime? // when the current party placed its first order
+  orders        Order[]
 }
 
 model Order {

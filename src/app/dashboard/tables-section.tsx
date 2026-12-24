@@ -1,81 +1,115 @@
 "use client";
 
-import { seatedWithoutOrder } from "@/lib/orders";
+import { useState } from "react";
 import { menu } from "@/lib/menu";
-import type { StoredOrder } from "@/lib/order-store";
+import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store";
 
-const TABLE_COUNT = 12;
 const byId = new Map(menu.map((m) => [m.id, m]));
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+const orderTotal = (o: StoredOrder) => o.items.reduce((s, i) => s + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0);
 
-type State = "free" | "seated" | "new" | "preparing" | "ready";
-const look: Record<State, { label: string; tile: string; dot: string }> = {
-  free: { label: "Free", tile: "bg-white", dot: "bg-[#1B2F2A]/25" },
-  seated: { label: "Seated", tile: "bg-white", dot: "bg-sky-500" },
-  new: { label: "New order", tile: "bg-white ring-2 ring-[#B5502A]", dot: "bg-[#B5502A]" },
-  preparing: { label: "Preparing", tile: "bg-white ring-2 ring-amber-400", dot: "bg-amber-500" },
-  ready: { label: "Ready", tile: "bg-white ring-2 ring-emerald-500", dot: "bg-emerald-600" },
+type State = "free" | "progress" | "occupied";
+const look: Record<State, { label: string; hint: string; tile: string; dot: string }> = {
+  free: { label: "Free", hint: "Nobody is seated", tile: "bg-white", dot: "bg-emerald-500" },
+  progress: { label: "In progress", hint: "Food is being made or served", tile: "bg-white ring-2 ring-[#B5502A]", dot: "bg-[#B5502A]" },
+  occupied: { label: "Occupied", hint: "Guests are seated, billing not done", tile: "bg-[#1B2F2A] text-[#F5EFE2]", dot: "bg-amber-400" },
 };
-const rank: Record<string, number> = { new: 3, preparing: 2, ready: 1 };
+const stage: Record<string, string> = { new: "New order", preparing: "Preparing", ready: "Ready to serve" };
+const stageRank: Record<string, number> = { new: 3, preparing: 2, ready: 1 };
 
-export function TablesSection({ orders }: { orders: StoredOrder[] }) {
-  const tables = Array.from({ length: TABLE_COUNT }, (_, i) => {
-    const n = i + 1;
-    const live = orders.filter((o) => o.table === n);
-    // Show the stage that needs the most attention first.
-    const lead = [...live].sort((a, b) => rank[b.status] - rank[a.status])[0];
-    const state: State = lead ? (lead.status as State) : seatedWithoutOrder.includes(n) ? "seated" : "free";
-    const total = live.reduce(
-      (s, o) => s + o.items.reduce((t, i) => t + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0),
-      0,
-    );
-    return { n, state, live, total };
+export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | null; orders: StoredOrder[]; now: number }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState<number | null>(null);
+
+  const rows = (tables ?? []).map((t) => {
+    const live = orders.filter((o) => o.table === t.id && o.status !== "served");
+    const lead = [...live].sort((a, b) => stageRank[b.status] - stageRank[a.status])[0];
+    const state: State = t.status === "free" ? "free" : live.length > 0 ? "progress" : "occupied";
+    // The bill so far: every order this party has placed since they sat down.
+    const bill = orders
+      .filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince)
+      .reduce((s, o) => s + orderTotal(o), 0);
+    const minutes = t.occupiedSince && now ? Math.max(0, Math.round((now - t.occupiedSince) / 60_000)) : null;
+    return { ...t, state, live, lead, bill, minutes };
   });
-  const count = (s: State) => tables.filter((t) => t.state === s).length;
+  const count = (s: State) => rows.filter((r) => r.state === s).length;
+
+  async function clear(id: number) {
+    if (!window.confirm(`Billing done and guests left? Table ${id} will be marked Free.`)) return;
+    setBusy(id);
+    setError((await clearTable(id)) ?? "");
+    setBusy(null);
+  }
+
+  if (tables === null) return <p className="py-16 text-center text-sm text-[#1B2F2A]/55">Loading tables…</p>;
 
   return (
     <div>
-      <div className="mb-4 flex justify-end">
-        <a href="/dashboard/qr" className="flex h-10 items-center rounded-full bg-white px-5 text-sm font-semibold hover:bg-[#E9DFC9]">
+      <div className="mb-5 flex items-center justify-between">
+        <ul className="grid flex-1 grid-cols-3 gap-4">
+          {(Object.keys(look) as State[]).map((s) => (
+            <li key={s} className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm">
+              <span className="flex items-center gap-2 text-sm font-medium">
+                <span className={`size-2.5 rounded-full ${look[s].dot}`} />
+                {look[s].label}
+              </span>
+              <span className="text-lg font-bold tabular-nums">{count(s)}</span>
+            </li>
+          ))}
+        </ul>
+        <a href="/dashboard/qr" className="ml-4 flex h-11 items-center rounded-full bg-white px-5 text-sm font-semibold shadow-sm hover:bg-[#E9DFC9]">
           Print table QR codes
         </a>
       </div>
-      <ul className="mb-5 grid grid-cols-5 gap-4">
-        {(Object.keys(look) as State[]).map((s) => (
-          <li key={s} className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm">
-            <span className="flex items-center gap-2 text-sm font-medium">
-              <span className={`size-2.5 rounded-full ${look[s].dot}`} />
-              {look[s].label}
-            </span>
-            <span className="text-lg font-bold tabular-nums">{count(s)}</span>
-          </li>
-        ))}
-      </ul>
+      {error && (
+        <p role="alert" className="mb-4 rounded-2xl bg-red-50 px-4 py-2 text-sm font-medium text-red-700">
+          {error}
+        </p>
+      )}
 
       <ul className="grid grid-cols-4 gap-4">
-        {tables.map((t) => (
-          <li key={t.n} className={`flex h-40 flex-col justify-between rounded-3xl p-5 shadow-sm ${look[t.state].tile}`}>
-            <div className="flex items-start justify-between">
-              <span className="font-heading text-3xl font-bold">{t.n}</span>
-              <span className="flex items-center gap-2 rounded-full bg-[#F5EFE2] px-3 py-1 text-xs font-semibold">
-                <span className={`size-2 rounded-full ${look[t.state].dot}`} />
-                {look[t.state].label}
-              </span>
-            </div>
-            <div className="text-sm text-[#1B2F2A]/65">
-              {t.live.length > 0 ? (
-                <p className="flex items-center justify-between">
-                  <span>
-                    {t.live.length} {t.live.length === 1 ? "order" : "orders"}
-                  </span>
-                  <span className="text-base font-bold text-[#1B2F2A]">{inr(t.total)}</span>
-                </p>
-              ) : (
-                <p>{t.state === "seated" ? "Guests seated, no order yet" : "Available"}</p>
-              )}
-            </div>
-          </li>
-        ))}
+        {rows.map((t) => {
+          const dark = t.state === "occupied";
+          const muted = dark ? "text-[#F5EFE2]/70" : "text-[#1B2F2A]/65";
+          return (
+            <li key={t.id} className={`flex min-h-44 flex-col justify-between rounded-3xl p-5 shadow-sm ${look[t.state].tile}`}>
+              <div className="flex items-start justify-between">
+                <span className="font-heading text-3xl font-bold">{t.id}</span>
+                <span className={`flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${dark ? "bg-white/15" : "bg-[#F5EFE2]"}`}>
+                  <span className={`size-2 rounded-full ${look[t.state].dot}`} />
+                  {look[t.state].label}
+                </span>
+              </div>
+
+              <div className={`text-sm ${muted}`}>
+                {t.state === "free" && <p>Available</p>}
+                {t.state === "progress" && (
+                  <p className="flex items-center justify-between">
+                    <span>
+                      {stage[t.lead.status]} · {t.live.length} {t.live.length === 1 ? "order" : "orders"}
+                    </span>
+                    <span className="text-base font-bold text-[#1B2F2A]">{inr(t.bill)}</span>
+                  </p>
+                )}
+                {t.state === "occupied" && (
+                  <>
+                    <p className="flex items-center justify-between">
+                      <span>{t.minutes !== null ? `Seated ${t.minutes} min` : "Seated"} · billing pending</span>
+                      <span className="text-base font-bold text-[#F5EFE2]">{inr(t.bill)}</span>
+                    </p>
+                    <button
+                      onClick={() => clear(t.id)}
+                      disabled={busy === t.id}
+                      className="mt-3 h-10 w-full rounded-full bg-[#B5502A] text-sm font-semibold text-white hover:bg-[#9d4423] disabled:opacity-60"
+                    >
+                      {busy === t.id ? "Clearing…" : "Clear table"}
+                    </button>
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

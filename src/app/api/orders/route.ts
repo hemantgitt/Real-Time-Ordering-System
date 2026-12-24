@@ -64,17 +64,24 @@ export async function POST(request: Request) {
 
   const id = `ORD-${[...crypto.getRandomValues(new Uint8Array(8))].map((b) => (b % 36).toString(36)).join("").toUpperCase()}`;
   try {
-    const created = await db.order.create({
-      data: {
-        id,
-        requestId,
-        table: table.id,
-        ipHash,
-        note: note || null,
-        items: { create: lines.map((l) => ({ menuItemId: l.menuId, qty: l.qty, price: price.get(l.menuId)! })) },
-      },
-      include,
-    });
+    // Placing an order seats the party: the table becomes occupied until staff clear it.
+    const [created] = await db.$transaction([
+      db.order.create({
+        data: {
+          id,
+          requestId,
+          table: table.id,
+          ipHash,
+          note: note || null,
+          items: { create: lines.map((l) => ({ menuItemId: l.menuId, qty: l.qty, price: price.get(l.menuId)! })) },
+        },
+        include,
+      }),
+      db.table.update({
+        where: { id: table.id },
+        data: { status: "occupied", ...(table.status === "free" ? { occupiedSince: new Date() } : {}) },
+      }),
+    ]);
     await notifyChange();
     return NextResponse.json(toApi(created, true), { status: 201 });
   } catch {
