@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { OrderSkeleton } from "./order-skeleton";
 import { OrderStatusView } from "./order-status";
 
-export const metadata: Metadata = { title: "Saffron Table — Your order" };
+export const metadata: Metadata = { title: "Parosa — Your order" };
 
 async function Status({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = await params;
