@@ -38,7 +38,7 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
   const order = useOrder(orderId);
   const current = order ? steps.findIndex((s) => s.status === order.status) : -1;
   const served = order?.status === "served";
-  const menuHref = order ? `/m/table-${order.table}` : "/";
+  const menuHref = order?.tableToken ? `/m/${order.tableToken}` : "/";
 
   const subtotal = order
     ? order.items.reduce((s, i) => s + (byId.get(i.menuId)?.price ?? 0) * i.qty, 0)

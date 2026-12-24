@@ -1,0 +1,60 @@
+import { createClient } from "@supabase/supabase-js";
+import { db } from "@/lib/db";
+
+export type ApiOrder = {
+  id: string;
+  table: number;
+  createdAt: number; // ms since epoch
+  items: { menuId: string; qty: number }[];
+  note?: string;
+  tableToken?: string; // only sent to the person looking at their own order
+  status: "new" | "preparing" | "ready" | "served";
+};
+
+type Row = Awaited<ReturnType<typeof loadOne>>;
+
+const include = { items: true, tableRef: true } as const;
+const loadOne = (id: string) => db.order.findUnique({ where: { id }, include });
+
+export function toApi(o: NonNullable<Row>, withToken = false): ApiOrder {
+  return {
+    ...(withToken ? { tableToken: o.tableRef.token } : {}),
+    id: o.id,
+    table: o.table,
+    createdAt: o.createdAt.getTime(),
+    items: o.items.map((i) => ({ menuId: i.menuItemId, qty: i.qty })),
+    note: o.note ?? undefined,
+    status: o.status,
+  };
+}
+
+/** Orders from the last 24 hours, oldest first. */
+export async function listOrders(): Promise<ApiOrder[]> {
+  const rows = await db.order.findMany({
+    where: { createdAt: { gte: new Date(Date.now() - 24 * 3600_000) } },
+    include,
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map((o) => toApi(o));
+}
+
+export const getOrder = async (id: string) => {
+  const o = await loadOne(id);
+  return o ? toApi(o, true) : null;
+};
+
+/**
+ * Tell open pages that something changed so they refresh at once. The channel is
+ * public and carries no data; pages re-read from the API. Polling is the fallback.
+ */
+export async function notifyChange() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return;
+  try {
+    const sb = createClient(url, key);
+    await sb.channel("orders").httpSend("changed", {});
+  } catch {
+    /* best effort */
+  }
+}

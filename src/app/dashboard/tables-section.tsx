@@ -35,6 +35,11 @@ export function TablesSection({ orders }: { orders: StoredOrder[] }) {
 
   return (
     <div>
+      <div className="mb-4 flex justify-end">
+        <a href="/dashboard/qr" className="flex h-10 items-center rounded-full bg-white px-5 text-sm font-semibold hover:bg-[#E9DFC9]">
+          Print table QR codes
+        </a>
+      </div>
       <ul className="mb-5 grid grid-cols-5 gap-4">
         {(Object.keys(look) as State[]).map((s) => (
           <li key={s} className="flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm">
