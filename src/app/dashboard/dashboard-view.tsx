@@ -2,9 +2,10 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, type StoredOrder } from "@/lib/order-store";
-import { Flame, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
+import { Flame, LogOut, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { menu, type MenuItem } from "@/lib/menu";
+import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MenuSection } from "./menu-section";
 import { TablesSection } from "./tables-section";
 import { seatedWithoutOrder, servedToday, topItemsToday } from "@/lib/orders";
@@ -193,6 +194,16 @@ export function DashboardView() {
             </button>
           ))}
         </nav>
+        <button
+          onClick={async () => {
+            await supabaseBrowser().auth.signOut();
+            window.location.href = "/login";
+          }}
+          className="mt-auto flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium text-[#F5EFE2]/75 hover:bg-white/10"
+        >
+          <LogOut className="size-4" />
+          Sign out
+        </button>
       </aside>
 
       <main className="min-w-0 flex-1 p-8">

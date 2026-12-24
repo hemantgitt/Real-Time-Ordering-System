@@ -129,7 +129,7 @@ function ItemCard({ item, qty, onOpen, onAdd, onRemove }: { item: MenuItem; qty:
   );
 }
 
-export function MenuView({ table }: { table: number }) {
+export function MenuView({ table, tableToken }: { table: number; tableToken: string }) {
   const router = useRouter();
   const [cart, setCart] = useState<Record<string, number>>({});
   const [note, setNote] = useState("");
@@ -211,23 +211,32 @@ export function MenuView({ table }: { table: number }) {
   const cartItems = menu.filter((i) => cart[i.id]);
   const detail = detailId ? byId.get(detailId) : undefined;
 
-  const submit = () => {
+  const [error, setError] = useState("");
+
+  const submit = async () => {
     if (placing.current || cartItems.length === 0) return;
     placing.current = true;
+    setError("");
     requestId.current ??= crypto.randomUUID();
-    const id = placeOrder({
-      requestId: requestId.current,
-      table,
-      items: cartItems.map((i) => ({ menuId: i.id, qty: cart[i.id] })),
-      note,
-    });
-    // The menu page can stay mounted behind the order page, so reset it for the next order.
-    setCart({});
-    setNote("");
-    setCartOpen(false);
-    requestId.current = null;
-    router.push(`/order/${id}`);
-    setTimeout(() => (placing.current = false), 1500); // cart is empty by then, so a double press can't repeat
+    try {
+      const id = await placeOrder({
+        requestId: requestId.current,
+        tableToken,
+        items: cartItems.map((i) => ({ menuId: i.id, qty: cart[i.id] })),
+        note,
+      });
+      // The menu page can stay mounted behind the order page, so reset it for the next order.
+      setCart({});
+      setNote("");
+      setCartOpen(false);
+      requestId.current = null;
+      router.push(`/order/${id}`);
+      setTimeout(() => (placing.current = false), 1500); // cart is empty by then, so a double press can't repeat
+    } catch (e) {
+      // Keep the same requestId so a retry can never create a second order.
+      placing.current = false;
+      setError(e instanceof Error ? e.message : "Could not place order. Please try again.");
+    }
   };
 
   return (
@@ -465,6 +474,7 @@ export function MenuView({ table }: { table: number }) {
             </div>
 
             <div className="p-4 pt-2">
+              {error && <p role="alert" className="mb-2 text-center text-sm font-medium text-red-700">{error}</p>}
               <Button
                 onClick={submit}
                 disabled={cartItems.length === 0}

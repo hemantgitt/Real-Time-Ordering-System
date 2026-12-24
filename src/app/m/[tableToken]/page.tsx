@@ -1,14 +1,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { tableFromToken } from "@/lib/tables";
+import { db } from "@/lib/db";
 import { MenuView } from "./menu-view";
 
 export const metadata: Metadata = { title: "Saffron Table — Menu" };
 
 async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
   const { tableToken } = await params;
-  const table = tableFromToken(tableToken);
-  if (table === null) {
+  // The token decides the table; unknown tokens get the invalid screen.
+  const table = await db.table.findUnique({ where: { token: decodeURIComponent(tableToken) } });
+  if (!table) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-[#F5EFE2] p-8 text-center text-[#1B2F2A]">
         <div>
@@ -18,7 +19,7 @@ async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
       </main>
     );
   }
-  return <MenuView table={table} />;
+  return <MenuView table={table.id} tableToken={table.token} />;
 }
 
 export default function MenuPage({ params }: { params: Promise<{ tableToken: string }> }) {

@@ -1,0 +1,66 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrderStatus {
+  new
+  preparing
+  ready
+  served
+}
+
+model MenuItem {
+  id          String      @id
+  category    String
+  name        String
+  description String
+  price       Int // in rupees
+  veg         Boolean
+  image       String
+  prepMinutes Int
+  spice       Int
+  isPopular   Boolean     @default(false)
+  available   Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  orderItems  OrderItem[]
+}
+
+model Table {
+  id     Int     @id // the table number printed on the table
+  token  String  @unique // random, unguessable; this is what the QR code contains
+  orders Order[]
+}
+
+model Order {
+  id        String      @id
+  requestId String?     @unique // makes a double-submitted order a single order
+  table     Int
+  tableRef  Table       @relation(fields: [table], references: [id])
+  ipHash    String? // hashed client IP, only used for rate limiting
+  note      String?
+  status    OrderStatus @default(new)
+  createdAt DateTime    @default(now())
+  items     OrderItem[]
+
+  @@index([createdAt])
+  @@index([status])
+  @@index([ipHash, createdAt])
+  @@index([table, createdAt])
+}
+
+model OrderItem {
+  id         Int      @id @default(autoincrement())
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId    String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+  menuItemId String
+  qty        Int
+  price      Int // unit price at the time of ordering
+
+  @@index([orderId])
+}
