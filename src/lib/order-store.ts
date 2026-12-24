@@ -11,7 +11,7 @@ export type StoredOrder = {
   tableToken?: string; // present on a single order, so "Order more" can go back to the right menu
   time: string; // display time the order was placed
   createdAt: number; // ms since epoch, used for "oldest first" and "Late"
-  items: { menuId: string; qty: number }[];
+  items: { menuId: string; qty: number; options?: string[] }[];
   note?: string;
   status: OrderStatus;
 };
@@ -222,7 +222,7 @@ export async function clearTable(id: number): Promise<string | null> {
 export async function placeOrder(input: {
   requestId: string;
   tableToken: string;
-  items: { menuId: string; qty: number }[];
+  items: { menuId: string; qty: number; options?: string[] }[];
   note?: string;
 }): Promise<string> {
   const res = await fetch("/api/orders", {

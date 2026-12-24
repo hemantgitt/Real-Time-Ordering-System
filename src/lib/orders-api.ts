@@ -5,7 +5,7 @@ export type ApiOrder = {
   id: string;
   table: number;
   createdAt: number; // ms since epoch
-  items: { menuId: string; qty: number }[];
+  items: { menuId: string; qty: number; options?: string[] }[];
   note?: string;
   tableToken?: string; // only sent to the person looking at their own order
   status: "new" | "preparing" | "ready" | "served";
@@ -17,7 +17,7 @@ type OrderRow = {
   createdAt: Date;
   note: string | null;
   status: ApiOrder["status"];
-  items: { menuItemId: string; qty: number }[];
+  items: { menuItemId: string; qty: number; options: string[] }[];
 };
 
 /** Pass the table's token only when the person looking is the one who placed the order. */
@@ -27,7 +27,7 @@ export function toApi(o: OrderRow, tableToken?: string): ApiOrder {
     id: o.id,
     table: o.table,
     createdAt: o.createdAt.getTime(),
-    items: o.items.map((i) => ({ menuId: i.menuItemId, qty: i.qty })),
+    items: o.items.map((i) => ({ menuId: i.menuItemId, qty: i.qty, ...(i.options.length ? { options: i.options } : {}) })),
     note: o.note ?? undefined,
     status: o.status,
   };

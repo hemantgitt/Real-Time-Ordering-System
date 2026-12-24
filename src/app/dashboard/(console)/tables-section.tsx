@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { confirmToast, toast } from "@/components/toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { billOf, inr } from "@/lib/pricing";
+import { billOf, inr, subtotalOf } from "@/lib/pricing";
+import { menuById, optionLabels } from "@/lib/menu";
 import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store";
 
 
@@ -15,6 +16,42 @@ const look: Record<State, { label: string; hint: string; tile: string; dot: stri
 };
 const stage: Record<string, string> = { new: "New order", preparing: "Preparing", ready: "Ready to serve" };
 const stageRank: Record<string, number> = { new: 3, preparing: 2, ready: 1 };
+
+/** Opens a plain receipt for the table's current party and the browser's print dialog. */
+function printBill(tableId: number, parties: StoredOrder[]) {
+  // Same dish with the same choices is one line on the bill.
+  const lines = new Map<string, { menuId: string; options: string[]; qty: number }>();
+  for (const o of parties)
+    for (const i of o.items) {
+      const key = [i.menuId, ...(i.options ?? [])].join("|");
+      const cur = lines.get(key);
+      lines.set(key, { menuId: i.menuId, options: i.options ?? [], qty: (cur?.qty ?? 0) + i.qty });
+    }
+  const items = [...lines.values()].map((l) => {
+    const extras = optionLabels(l.menuId, l.options);
+    return {
+      name: `${menuById.get(l.menuId)?.name ?? l.menuId}${extras.length ? ` (${extras.join(", ")})` : ""}`,
+      qty: l.qty,
+      amount: subtotalOf([l]),
+    };
+  });
+  const { subtotal, gst, total } = billOf([...lines.values()]);
+  const w = window.open("", "_blank", "width=380,height=600");
+  if (!w) return toast("Allow pop-ups to print the bill", { tone: "error" });
+  const row = (a: string, b: string, bold = false) =>
+    `<tr${bold ? ' style="font-weight:bold;border-top:1px dashed #000"' : ""}><td>${a}</td><td style="text-align:right">${b}</td></tr>`;
+  w.document.write(`<!doctype html><title>Bill · Table ${tableId}</title>
+<body style="font:14px monospace;width:300px;margin:12px auto">
+<h2 style="text-align:center;margin:0">Parosa</h2>
+<p style="text-align:center;margin:4px 0 12px">Table ${tableId} · ${new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>
+<table style="width:100%;border-collapse:collapse">
+${items.map((i) => row(`${i.qty} × ${i.name}`, inr(i.amount))).join("")}
+${row("Subtotal", inr(subtotal))}${row("GST (5%)", inr(gst))}${row("Total", inr(total), true)}
+</table><p style="text-align:center;margin-top:16px">Thank you! Visit again.</p></body>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
 
 export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | null; orders: StoredOrder[]; now: number }) {
   const [error, setError] = useState("");
@@ -29,7 +66,8 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
       .filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince)
       .reduce((s, o) => s + billOf(o.items).total, 0); // with GST, same as the guest sees
     const minutes = t.occupiedSince && now ? Math.max(0, Math.round((now - t.occupiedSince) / 60_000)) : null;
-    return { ...t, state, live, lead, bill, minutes };
+    const party = orders.filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince);
+    return { ...t, state, live, lead, bill, minutes, party };
   });
   const count = (s: State) => rows.filter((r) => r.state === s).length;
 
@@ -107,19 +145,36 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
                     <span className="text-base font-bold text-[#1B2F2A]">{inr(t.bill)}</span>
                   </p>
                 )}
+                {t.state === "progress" && t.party.length > 0 && (
+                  <button
+                    onClick={() => printBill(t.id, t.party)}
+                    className="mt-3 h-10 w-full rounded-full border border-[#1B2F2A]/20 text-sm font-semibold hover:bg-[#F5EFE2]"
+                  >
+                    Print bill
+                  </button>
+                )}
                 {t.state === "occupied" && (
                   <>
                     <p className="flex items-center justify-between">
                       <span>{t.minutes !== null ? `Seated ${t.minutes} min` : "Seated"} · billing pending</span>
                       <span className="text-base font-bold text-[#F5EFE2]">{inr(t.bill)}</span>
                     </p>
+                    <div className="mt-3 flex gap-2">
+                    <button
+                      onClick={() => printBill(t.id, t.party)}
+                      disabled={t.party.length === 0}
+                      className="h-10 flex-1 rounded-full border border-white/30 text-sm font-semibold text-[#F5EFE2] hover:bg-white/10 disabled:opacity-40"
+                    >
+                      Print bill
+                    </button>
                     <button
                       onClick={() => clear(t.id)}
                       disabled={busy === t.id}
-                      className="mt-3 h-10 w-full rounded-full bg-[#B5502A] text-sm font-semibold text-white hover:bg-[#9d4423] disabled:opacity-60"
+                      className="h-10 flex-1 rounded-full bg-[#B5502A] text-sm font-semibold text-white hover:bg-[#9d4423] disabled:opacity-60"
                     >
                       {busy === t.id ? "Clearing…" : "Clear table"}
                     </button>
+                    </div>
                   </>
                 )}
               </div>

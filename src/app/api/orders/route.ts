@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
+import { checkOptions } from "@/lib/menu";
 import { listOrders, notifyChange, toApi } from "@/lib/orders-api";
 import { getStaff } from "@/lib/supabase/server";
 
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
   const requestId = typeof body?.requestId === "string" && body.requestId.length <= 64 ? body.requestId : null;
   const tableToken = typeof body?.tableToken === "string" && body.tableToken.length <= 64 ? body.tableToken : null;
   const note = typeof body?.note === "string" ? body.note.trim().slice(0, 200) : "";
-  const lines: { menuId: string; qty: number }[] = Array.isArray(body?.items) ? body.items : [];
+  const lines: { menuId: string; qty: number; options?: string[] }[] = Array.isArray(body?.items) ? body.items : [];
 
   if (!requestId || !tableToken || lines.length === 0 || lines.length > MAX_LINES)
     return NextResponse.json({ error: "Invalid order" }, { status: 400 });
@@ -33,6 +34,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid items" }, { status: 400 });
   if (lines.reduce((s, l) => s + l.qty, 0) > MAX_QTY_TOTAL)
     return NextResponse.json({ error: "Too many items in one order" }, { status: 400 });
+
+  // Choices (portion, spice, add-ons) are checked against the menu; their extra cost is added on the server.
+  const checked = lines.map((l) => checkOptions(l.menuId, l.options));
+  if (checked.some((c) => c === null)) return NextResponse.json({ error: "Invalid options" }, { status: 400 });
 
   const ids = [...new Set(lines.map((l) => l.menuId))];
 
@@ -72,7 +77,14 @@ export async function POST(request: Request) {
         table: table.id,
         ipHash,
         note: note || null,
-        items: { create: lines.map((l) => ({ menuItemId: l.menuId, qty: l.qty, price: price.get(l.menuId)! })) },
+        items: {
+          create: lines.map((l, n) => ({
+            menuItemId: l.menuId,
+            qty: l.qty,
+            price: price.get(l.menuId)! + checked[n]!.delta,
+            options: checked[n]!.ids,
+          })),
+        },
       },
       include,
     });
@@ -87,7 +99,8 @@ export async function POST(request: Request) {
       await notifyChange();
     });
     return NextResponse.json(toApi(created, tableToken), { status: 201 });
-  } catch {
+  } catch (e) {
+    console.error("Could not place order:", e);
     // A parallel request with the same requestId won the race.
     const again = await db.order.findUnique({ where: { requestId }, include });
     if (again) return NextResponse.json(toApi(again, tableToken));

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { ArrowLeft, BellRing, Check, ClipboardCheck, CookingPot, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { FoodPhoto } from "@/components/food-photo";
 import { Skeleton } from "@/components/ui/skeleton";
-import { menuById } from "@/lib/menu";
+import { menuById, optionLabels } from "@/lib/menu";
 import { useOrder, type OrderStatus } from "@/lib/order-store";
-import { billOf, inr } from "@/lib/pricing";
+import { billOf, inr, unitPriceOf } from "@/lib/pricing";
 
 const steps: { status: OrderStatus; label: string; hint: string; icon: LucideIcon }[] = [
   { status: "new", label: "Confirmed", hint: "The kitchen has your order", icon: ClipboardCheck },
@@ -108,17 +108,19 @@ export function OrderStatusView({ orderId }: { orderId: string }) {
             <section className="rounded-3xl bg-white p-5 shadow-sm">
               <h2 className="font-heading text-lg font-bold">Your items</h2>
               <ul className="mt-3 space-y-3">
-                {order.items.map((i) => {
+                {order.items.map((i, n) => {
                   const item = menuById.get(i.menuId);
                   if (!item) return null;
+                  const extras = optionLabels(i.menuId, i.options);
                   return (
-                    <li key={i.menuId} className="flex items-center gap-3">
+                    <li key={`${i.menuId}-${n}`} className="flex items-center gap-3">
                       <FoodPhoto item={item} className="size-12 rounded-xl" letterClass="text-lg" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-semibold">{item.name}</p>
+                        {extras.length > 0 && <p className="text-xs text-[#1B2F2A]/60">{extras.join(" · ")}</p>}
                         <p className="text-xs text-[#1B2F2A]/65">Qty {i.qty}</p>
                       </div>
-                      <p className="text-sm font-semibold">{inr(item.price * i.qty)}</p>
+                      <p className="text-sm font-semibold">{inr(unitPriceOf(i) * i.qty)}</p>
                     </li>
                   );
                 })}
