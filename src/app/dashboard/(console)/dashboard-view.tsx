@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useState, useSyncExternalStore } from "react";
 import { advanceOrder, useOrders, useTables, type StoredOrder } from "@/lib/order-store";
 import { Flame, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
@@ -29,11 +30,12 @@ const clockServer = () => 0;
 const byId = new Map(menu.map((m) => [m.id, m]));
 
 type Section = "Overview" | "Live orders" | "Menu" | "Tables";
-const nav: { name: Section; icon: LucideIcon }[] = [
-  { name: "Overview", icon: LayoutDashboard },
-  { name: "Live orders", icon: Flame },
-  { name: "Menu", icon: UtensilsCrossed },
-  { name: "Tables", icon: Table2 },
+// Each section has its own address, so a refresh (or a shared link) stays on the same section.
+const nav: { name: Section; href: string; icon: LucideIcon }[] = [
+  { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
+  { name: "Live orders", href: "/dashboard/live-orders", icon: Flame },
+  { name: "Menu", href: "/dashboard/menu", icon: UtensilsCrossed },
+  { name: "Tables", href: "/dashboard/tables", icon: Table2 },
 ];
 
 const columns: { status: OrderStatus; title: string; action: string | null; dot: string }[] = [
@@ -114,7 +116,8 @@ function OrderCard({ order, action, late, waited, onAdvance }: { order: Order; a
 }
 
 export function DashboardView() {
-  const [section, setSection] = useState<Section>("Overview");
+  const pathname = usePathname().replace(/\/$/, "");
+  const section: Section = nav.find((n) => n.href === pathname)?.name ?? "Overview";
   const [lateOnly, setLateOnly] = useState(false);
   const [tableQuery, setTableQuery] = useState("");
   const all = useOrders();
@@ -185,17 +188,17 @@ export function DashboardView() {
           <p className="text-xs text-[#F5EFE2]/60">Staff dashboard</p>
         </div>
         <nav className="space-y-1">
-          {nav.map(({ name, icon: Icon }) => (
-            <button
+          {nav.map(({ name, href, icon: Icon }) => (
+            <Link
               key={name}
-              onClick={() => setSection(name)}
+              href={href}
               className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${
                 section === name ? "bg-[#F5EFE2] text-[#1B2F2A]" : "text-[#F5EFE2]/75 hover:bg-white/10"
               }`}
             >
               <Icon className="size-4" />
               {name}
-            </button>
+            </Link>
           ))}
           <Link
             href="/dashboard/qr"
@@ -281,9 +284,9 @@ export function DashboardView() {
                 <section className="rounded-[28px] bg-white p-6 shadow-sm">
                   <div className="flex items-center justify-between">
                     <h2 className="font-heading text-xl font-bold">Needs attention</h2>
-                    <button onClick={() => setSection("Live orders")} className="text-sm font-semibold text-[#B5502A] hover:underline">
+                    <Link href="/dashboard/live-orders" className="text-sm font-semibold text-[#B5502A] hover:underline">
                       Open live orders →
-                    </button>
+                    </Link>
                   </div>
                   {(() => {
                     const urgent = orders
