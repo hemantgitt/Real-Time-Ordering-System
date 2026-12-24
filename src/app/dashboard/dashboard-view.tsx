@@ -9,7 +9,7 @@ import { menu, type MenuItem } from "@/lib/menu";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 import { MenuSection } from "./menu-section";
 import { TablesSection } from "./tables-section";
-import { seatedWithoutOrder, servedToday, topItemsToday } from "@/lib/orders";
+import { topItemsToday } from "@/lib/orders";
 
 type Order = StoredOrder;
 type OrderStatus = "new" | "preparing" | "ready";
@@ -124,11 +124,13 @@ export function DashboardView() {
   const waitedMin = (o: Order) => (now ? (now - o.createdAt) / 60_000 : 0);
 
 
-  const liveTotal = orders.reduce((s, o) => s + orderTotal(o), 0);
-  const orderCount = servedToday.orders + servedOrders.length + orders.length;
-  const sales = servedToday.sales + servedOrders.reduce((s, o) => s + orderTotal(o), 0) + liveTotal;
-  const averageOrder = Math.round(sales / orderCount);
-  const activeTables = new Set([...orders.map((o) => o.table), ...seatedWithoutOrder]).size;
+  // Everything below is calculated from the real orders in the database: today = since midnight.
+  const startOfToday = now ? new Date(now).setHours(0, 0, 0, 0) : 0;
+  const todayOrders = (all ?? []).filter((o) => o.createdAt >= startOfToday);
+  const orderCount = todayOrders.length;
+  const sales = todayOrders.reduce((s, o) => s + orderTotal(o), 0);
+  const averageOrder = orderCount > 0 ? Math.round(sales / orderCount) : 0;
+  const activeTables = new Set(orders.map((o) => o.table)).size;
   // Earlier sales plus every order in state (live and served this session).
   const sold = new Map(topItemsToday.map((t) => [t.menuId, t.sold]));
   for (const o of [...servedOrders, ...orders])
@@ -252,10 +254,10 @@ export function DashboardView() {
         ) : (
           <>
             <section className="grid grid-cols-4 gap-4">
-              <Stat label="Today's sales" value={inr(sales)} hint="Served + live orders" />
-              <Stat label="Orders" value={String(orderCount)} hint={`${orders.length} live right now`} />
-              <Stat label="Average order" value={inr(averageOrder)} hint="Sales ÷ orders" />
-              <Stat label="Active tables" value={String(activeTables)} hint="Seated or with a live order" />
+              <Stat label="Today's sales" value={inr(sales)} hint="Orders placed since midnight" />
+              <Stat label="Orders" value={String(orderCount)} hint={`${orders.length} still in progress`} />
+              <Stat label="Average order" value={inr(averageOrder)} hint={orderCount > 0 ? "Sales ÷ orders today" : "No orders yet today"} />
+              <Stat label="Active tables" value={String(activeTables)} hint="Tables with an order in progress" />
             </section>
 
             <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] gap-6">
