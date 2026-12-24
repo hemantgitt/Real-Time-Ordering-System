@@ -164,7 +164,7 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
             <Skeleton key={i} className="h-9 w-28 rounded-full bg-white" />
           ))}
         </div>
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-[120px] rounded-3xl bg-white" />
           ))}
@@ -174,8 +174,8 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
 
   return (
     <div>
-      <div className="mb-5 flex items-center justify-between gap-4">
-        <ul className="flex gap-2">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 md:gap-4">
+        <ul className="flex flex-wrap gap-2">
           {(["free", "progress", "occupied"] as State[]).map((s) => (
             <li key={s} className="flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium shadow-sm">
               <span className={`size-2.5 rounded-full ${look[s].dot}`} />
@@ -199,7 +199,7 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
         </div>
       </div>
 
-      <ul className="grid grid-cols-4 gap-4">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
         {shown.map((t) => {
           if (t.state === "free")
             return (
@@ -215,7 +215,7 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
                 <button
                   aria-label={`Show QR code for table ${t.id}`}
                   onClick={() => setQrFor({ id: t.id, token: t.token })}
-                  className="absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full bg-[#F5EFE2] text-[#1B2F2A]/70 opacity-0 transition-opacity hover:bg-[#E9DFC9] focus-visible:opacity-100 group-hover:opacity-100"
+                  className="absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full bg-[#F5EFE2] text-[#1B2F2A]/70 transition-opacity hover:bg-[#E9DFC9] focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                 >
                   <QrCode className="size-4" />
                 </button>
@@ -225,7 +225,7 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
           const dark = t.state === "occupied";
           const long = (t.minutes ?? 0) > LONG_STAY_MIN;
           return (
-            <li key={t.id} className={`flex min-h-44 flex-col justify-between rounded-3xl p-5 shadow-sm ${look[t.state].tile}`}>
+            <li key={t.id} className={`flex min-h-44 flex-col justify-between rounded-3xl p-4 sm:p-5 shadow-sm ${look[t.state].tile}`}>
               <div className="flex items-start justify-between">
                 <span className={`font-heading text-3xl font-bold ${NUM}`}>{t.id}</span>
                 <span className={`flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${dark ? "bg-white/15" : "bg-[#F5EFE2]"}`}>

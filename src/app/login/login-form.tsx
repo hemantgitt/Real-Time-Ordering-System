@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { CircleAlert, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabaseBrowser } from "@/lib/supabase/browser";
 
-export function LoginForm() {
+export function LoginForm({ mode = "login" }: { mode?: "login" | "signup" }) {
+  const signup = mode === "signup";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -17,11 +19,26 @@ export function LoginForm() {
     setBusy(true);
     setError("");
     const sb = supabaseBrowser();
-    const { error: authError } = await sb.auth.signInWithPassword({ email, password });
-    if (authError) {
-      setError("Wrong email or password.");
-      setBusy(false);
-      return;
+    if (signup) {
+      const { data, error: signUpError } = await sb.auth.signUp({ email, password });
+      if (signUpError) {
+        setError(signUpError.message);
+        setBusy(false);
+        return;
+      }
+      // With "Confirm email" switched on in Supabase there is no session yet.
+      if (!data.session) {
+        setError("Check your email to confirm your account, then sign in.");
+        setBusy(false);
+        return;
+      }
+    } else {
+      const { error: authError } = await sb.auth.signInWithPassword({ email, password });
+      if (authError) {
+        setError("Wrong email or password.");
+        setBusy(false);
+        return;
+      }
     }
     // Signed in is not enough: the account must also be on the staff list.
     const me = await fetch("/api/me", { cache: "no-store" });
@@ -53,8 +70,9 @@ export function LoginForm() {
           <input
             type={show ? "text" : "password"}
             required
-            autoComplete="current-password"
-            placeholder="Your password"
+            autoComplete={signup ? "new-password" : "current-password"}
+            minLength={signup ? 6 : undefined}
+            placeholder={signup ? "At least 6 characters" : "Your password"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             className={`${field} pr-12`}
@@ -77,10 +95,10 @@ export function LoginForm() {
         {busy ? (
           <>
             <Loader2 className="size-5 animate-spin motion-reduce:animate-none" />
-            Signing in…
+            {signup ? "Creating account…" : "Signing in…"}
           </>
         ) : (
-          "Sign in"
+          signup ? "Create account" : "Sign in"
         )}
       </Button>
       {error && (
@@ -89,6 +107,12 @@ export function LoginForm() {
           {error}
         </p>
       )}
+      <p className="pt-2 text-center text-sm text-[#1B2F2A]/65">
+        {signup ? "Already have an account?" : "No account yet?"}{" "}
+        <Link href={signup ? "/login" : "/signup"} className="font-semibold text-[#B5502A] hover:underline">
+          {signup ? "Sign in" : "Create one"}
+        </Link>
+      </p>
     </form>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ChevronDown, Copy, Download, Printer } from "lucide-react";
+import { QrGuide } from "./qr-guide";
 import { toast } from "@/components/toast";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -203,6 +204,7 @@ export function QrCentre({ tables: loaded }: { tables: Table[] | null }) {
         }
       `}</style>
 
+      <QrGuide />
       <header className="qr-hide mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl font-bold">Table QR codes</h1>

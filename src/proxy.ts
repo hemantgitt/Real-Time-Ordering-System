@@ -21,8 +21,8 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   if (pathname.startsWith("/dashboard") && !staff) return NextResponse.redirect(new URL("/login", request.url));
-  if (pathname === "/login" && staff) return NextResponse.redirect(new URL("/dashboard", request.url));
+  if ((pathname === "/login" || pathname === "/signup") && staff) return NextResponse.redirect(new URL("/dashboard", request.url));
   return response;
 }
 
-export const config = { matcher: ["/dashboard/:path*", "/login"] };
+export const config = { matcher: ["/dashboard/:path*", "/login", "/signup"] };
