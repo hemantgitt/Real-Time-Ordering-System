@@ -13,14 +13,14 @@ export function MenuSection() {
 
   return (
     <div>
-      <div className="mb-5 flex gap-2">
+      <div className="-mx-4 mb-5 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:overflow-visible md:px-0">
         {(["All", ...categories] as const).map((c) => {
           const n = c === "All" ? menu.length : menu.filter((i) => i.category === c).length;
           return (
             <button
               key={c}
               onClick={() => setFilter(c)}
-              className={`h-10 rounded-full px-5 text-sm font-semibold ${
+              className={`h-10 shrink-0 rounded-full px-5 text-sm font-semibold ${
                 filter === c ? "bg-[#1B2F2A] text-[#F5EFE2]" : "bg-white text-[#1B2F2A]/75 hover:bg-[#E9DFC9]"
               }`}
             >
@@ -30,7 +30,7 @@ export function MenuSection() {
         })}
       </div>
 
-      <ul className="grid grid-cols-4 gap-4">
+      <ul className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {items.map((item) => (
           <li key={item.id} className="rounded-3xl bg-white p-3 shadow-sm">
             <FoodPhoto item={item} className="aspect-[4/3] w-full rounded-2xl" />
