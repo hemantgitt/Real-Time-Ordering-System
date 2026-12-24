@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       await db.table
         .update({
           where: { id: table.id },
-          data: { status: "occupied", ...(table.status === "free" ? { occupiedSince: new Date() } : {}) },
+          data: { status: "occupied", ...(table.status === "free" ? { occupiedSince: created.createdAt } : {}) },
         })
         .catch(() => {});
       await notifyChange();

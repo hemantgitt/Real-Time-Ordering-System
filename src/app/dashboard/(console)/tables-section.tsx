@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { confirmToast, toast } from "@/components/toast";
 import { Skeleton } from "@/components/ui/skeleton";
-import { inr, subtotalOf } from "@/lib/pricing";
+import { billOf, inr } from "@/lib/pricing";
 import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store";
 
 
@@ -27,7 +27,7 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
     // The bill so far: every order this party has placed since they sat down.
     const bill = orders
       .filter((o) => o.table === t.id && t.occupiedSince !== null && o.createdAt >= t.occupiedSince)
-      .reduce((s, o) => s + subtotalOf(o.items), 0);
+      .reduce((s, o) => s + billOf(o.items).total, 0); // with GST, same as the guest sees
     const minutes = t.occupiedSince && now ? Math.max(0, Math.round((now - t.occupiedSince) / 60_000)) : null;
     return { ...t, state, live, lead, bill, minutes };
   });
