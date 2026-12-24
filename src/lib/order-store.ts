@@ -153,6 +153,58 @@ export function useOrder(id: string): StoredOrder | null | undefined {
   return useSyncExternalStore(subscribe, () => oneCache.get(id), () => undefined);
 }
 
+// ---- tables (staff dashboard) ----
+
+export type TableInfo = { id: number; status: "free" | "occupied"; occupiedSince: number | null };
+
+let tablesCache: TableInfo[] | null = null;
+const tableListeners = new Set<() => void>();
+const emitTables = () => tableListeners.forEach((l) => l());
+
+let tablesFetching = false;
+async function refreshTables() {
+  if (tablesFetching) return;
+  tablesFetching = true;
+  try {
+    const res = await fetch("/api/tables", { cache: "no-store" });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return;
+    }
+    if (res.ok) {
+      tablesCache = (await res.json()) as TableInfo[];
+      emitTables();
+    }
+  } catch {
+    /* offline: keep what we have */
+  } finally {
+    tablesFetching = false;
+  }
+}
+
+function subscribeTables(cb: () => void) {
+  tableListeners.add(cb);
+  const unwatch = watch(refreshTables);
+  return () => {
+    tableListeners.delete(cb);
+    unwatch();
+  };
+}
+
+/** Every table with its status, or null until loaded. Staff only. */
+export function useTables(): TableInfo[] | null {
+  return useSyncExternalStore(subscribeTables, () => tablesCache, () => null);
+}
+
+/** Staff: the guests have paid and left. Returns an error message, or null on success. */
+export async function clearTable(id: number): Promise<string | null> {
+  const res = await fetch(`/api/tables/${id}/clear`, { method: "POST" });
+  if (res.status === 401) window.location.href = "/login";
+  void refreshTables();
+  if (res.ok) return null;
+  return (await res.json().catch(() => null))?.error ?? "Could not clear the table";
+}
+
 // ---- actions ----
 
 export async function placeOrder(input: {

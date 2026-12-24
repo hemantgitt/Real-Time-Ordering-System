@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
-import { advanceOrder, useOrders, type StoredOrder } from "@/lib/order-store";
+import { advanceOrder, useOrders, useTables, type StoredOrder } from "@/lib/order-store";
 import { Flame, LogOut, QrCode, LayoutDashboard, Table2, UtensilsCrossed, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { menu, type MenuItem } from "@/lib/menu";
@@ -118,6 +118,7 @@ export function DashboardView() {
   const [lateOnly, setLateOnly] = useState(false);
   const [tableQuery, setTableQuery] = useState("");
   const all = useOrders();
+  const tables = useTables();
   const orders = (all ?? []).filter((o) => o.status !== "served");
   const servedOrders = (all ?? []).filter((o) => o.status === "served");
   const now = useSyncExternalStore(subscribeClock, clockNow, clockServer);
@@ -130,7 +131,7 @@ export function DashboardView() {
   const orderCount = todayOrders.length;
   const sales = todayOrders.reduce((s, o) => s + orderTotal(o), 0);
   const averageOrder = orderCount > 0 ? Math.round(sales / orderCount) : 0;
-  const activeTables = new Set(orders.map((o) => o.table)).size;
+  const activeTables = (tables ?? []).filter((t) => t.status === "occupied").length;
   // Earlier sales plus every order in state (live and served this session).
   const sold = new Map(topItemsToday.map((t) => [t.menuId, t.sold]));
   for (const o of [...servedOrders, ...orders])
@@ -250,14 +251,14 @@ export function DashboardView() {
         ) : section === "Menu" ? (
           <MenuSection />
         ) : section === "Tables" ? (
-          <TablesSection orders={orders} />
+          <TablesSection tables={tables} orders={all ?? []} now={now} />
         ) : (
           <>
             <section className="grid grid-cols-4 gap-4">
               <Stat label="Today's sales" value={inr(sales)} hint="Orders placed since midnight" />
               <Stat label="Orders" value={String(orderCount)} hint={`${orders.length} still in progress`} />
               <Stat label="Average order" value={inr(averageOrder)} hint={orderCount > 0 ? "Sales ÷ orders today" : "No orders yet today"} />
-              <Stat label="Active tables" value={String(activeTables)} hint="Tables with an order in progress" />
+              <Stat label="Active tables" value={String(activeTables)} hint="Guests seated, billing not done" />
             </section>
 
             <div className="mt-6 grid grid-cols-[minmax(0,1fr)_320px] gap-6">
