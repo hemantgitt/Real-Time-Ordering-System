@@ -1,5 +1,5 @@
 import "dotenv/config";
-import { defineConfig, env } from "prisma/config";
+import { defineConfig } from "prisma/config";
 
 export default defineConfig({
   schema: "prisma/schema.prisma",
@@ -9,6 +9,7 @@ export default defineConfig({
   },
   datasource: {
     // Migrations use the session-mode (direct) connection.
-    url: env("DIRECT_URL"),
+    // Not required to generate the client, so a build without database variables still works.
+    url: process.env.DIRECT_URL ?? "",
   },
 });
