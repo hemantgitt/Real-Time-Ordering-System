@@ -12,8 +12,10 @@ async function Status({ params }: { params: Promise<{ orderId: string }> }) {
 
 export default function OrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   return (
-    <Suspense fallback={<OrderSkeleton />}>
-      <Status params={params} />
-    </Suspense>
+    <>
+      <Suspense fallback={<OrderSkeleton />}>
+        <Status params={params} />
+      </Suspense>
+    </>
   );
 }

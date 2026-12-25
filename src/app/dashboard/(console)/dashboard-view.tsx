@@ -15,6 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { menuById, optionLabels } from "@/lib/menu";
 import { inr, subtotalOf } from "@/lib/pricing";
 import { supabaseBrowser } from "@/lib/supabase/browser";
+import { useTheme } from "@/lib/use-theme";
 import { SignOutDialog } from "./sign-out-dialog";
 import { MenuSection } from "./menu-section";
 import { TablesSection } from "./tables-section";
@@ -172,25 +173,7 @@ export function DashboardView() {
   const [overCol, setOverCol] = useState<OrderStatus | null>(null);
   const [landedId, setLandedId] = useState<string | null>(null);
   const [signOutOpen, setSignOutOpen] = useState(false);
-  // Dark mode: a class on <html> (set early by the layout script), remembered in this browser.
-  const [dark, setDark] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const saved = localStorage.getItem("parosa-theme") === "dark";
-      document.documentElement.classList.toggle("dash-dark", saved);
-      setDark(saved);
-    }, 0);
-    return () => {
-      clearTimeout(t);
-      document.documentElement.classList.remove("dash-dark"); // leaving the dashboard: other pages stay light
-    };
-  }, []);
-  function toggleTheme() {
-    const next = !dark;
-    document.documentElement.classList.toggle("dash-dark", next);
-    localStorage.setItem("parosa-theme", next ? "dark" : "light");
-    setDark(next);
-  }
+  const { dark, toggle: toggleTheme } = useTheme();
   const [signingOut, setSigningOut] = useState(false);
   const [email, setEmail] = useState("");
   useEffect(() => {

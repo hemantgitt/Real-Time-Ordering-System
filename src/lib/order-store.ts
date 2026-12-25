@@ -306,3 +306,63 @@ export function advanceOrder(id: string) {
   };
   advanceQueue.set(id, (advanceQueue.get(id) ?? Promise.resolve()).then(send));
 }
+
+
+// ---- prep times (minutes per dish, set by staff) ----
+
+let prepCache: Record<string, number> | null = null; // null until loaded; menu.ts values are used until then
+const prepListeners = new Set<() => void>();
+const emitPrep = () => prepListeners.forEach((l) => l());
+
+async function refreshPrep() {
+  try {
+    const res = await fetch("/api/prep-times", { cache: "no-store" });
+    if (res.ok) {
+      prepCache = (await res.json()) as Record<string, number>;
+      emitPrep();
+    }
+  } catch {
+    /* offline: keep what we have */
+  }
+}
+
+function subscribePrep(cb: () => void) {
+  prepListeners.add(cb);
+  const unwatch = watch(refreshPrep);
+  return () => {
+    prepListeners.delete(cb);
+    unwatch();
+  };
+}
+
+/** A function that gives the minutes a dish takes: staff's time when loaded, the menu's default before that. */
+export function usePrepMinutes(): (item: { id: string; prepMinutes: number }) => number {
+  const times = useSyncExternalStore(subscribePrep, () => prepCache, () => null);
+  return useCallback((item) => times?.[item.id] ?? item.prepMinutes, [times]);
+}
+
+/** Save one dish's time. The screen updates at once; returns an error message, or null when saved. */
+export async function setPrepMinutes(id: string, minutes: number): Promise<string | null> {
+  const before = prepCache;
+  prepCache = { ...(prepCache ?? {}), [id]: minutes };
+  emitPrep();
+  try {
+    const res = await fetch(`/api/prep-times/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ minutes }),
+    });
+    if (res.status === 401) {
+      window.location.href = "/login";
+      return null;
+    }
+    if (res.ok) return null;
+    prepCache = before;
+    emitPrep();
+    return (await res.json().catch(() => null))?.error ?? "Could not save the time";
+  } catch {
+    prepCache = before;
+    emitPrep();
+    return "No internet connection. The time was not saved.";
+  }
+}
