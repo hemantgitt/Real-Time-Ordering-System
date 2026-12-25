@@ -1,13 +1,61 @@
 "use client";
 
-import { useState } from "react";
-import { Clock, Flame } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Clock, Flame, Minus, Plus } from "lucide-react";
+import { toast } from "@/components/toast";
+import { setPrepMinutes, usePrepMinutes } from "@/lib/order-store";
 import { FoodPhoto } from "@/components/food-photo";
 import { VegMark } from "@/components/veg-mark";
 import { categories, menu, type Category } from "@/lib/menu";
 import { inr } from "@/lib/pricing";
 
+/** Staff set how long a dish takes to serve. Guests see this time on the menu and on their order. */
+function PrepTime({ id, minutes }: { id: string; minutes: number }) {
+  // `draft` holds what staff are typing or tapping until it is saved; otherwise the saved time shows.
+  const [draft, setDraft] = useState<string | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  function save(raw: string) {
+    const n = Math.round(Number(raw));
+    setDraft(null);
+    if (!Number.isFinite(n) || n < 1 || n > 180) {
+      toast("Enter a time between 1 and 180 minutes", { tone: "error" });
+      return;
+    }
+    if (n === minutes) return;
+    void setPrepMinutes(id, n).then((err) => err && toast(err, { tone: "error" }));
+  }
+  function step(d: number) {
+    const n = Math.min(180, Math.max(1, (Number(draft ?? minutes) || minutes) + d));
+    setDraft(String(n));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => save(String(n)), 500); // one save after a burst of taps
+  }
+  const btn = "flex size-7 items-center justify-center rounded-full bg-(--d-soft) text-(--d-ink) transition-all duration-150 hover:bg-(--d-hover) active:scale-90 motion-reduce:transition-none";
+  return (
+    <span className="flex items-center gap-1" title="Time to serve">
+      <button type="button" aria-label="One minute less" onClick={() => step(-1)} className={btn}><Minus className="size-3.5" /></button>
+      <input
+        value={draft ?? String(minutes)}
+        inputMode="numeric"
+        aria-label="Minutes to serve"
+        onFocus={() => setDraft(String(minutes))}
+        onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 3))}
+        onBlur={() => {
+          clearTimeout(timer.current);
+          if (draft !== null) save(draft);
+        }}
+        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+        className="h-7 w-9 rounded-lg border border-(--d-border) bg-(--d-card) text-center text-sm font-semibold tabular-nums text-(--d-ink) outline-none focus:border-[#B5502A]"
+      />
+      <button type="button" aria-label="One minute more" onClick={() => step(1)} className={btn}><Plus className="size-3.5" /></button>
+    </span>
+  );
+}
+
 export function MenuSection() {
+  const minutesOf = usePrepMinutes();
   const [filter, setFilter] = useState<Category | "All">("All");
   const items = menu.filter((i) => filter === "All" || i.category === filter);
 
@@ -42,17 +90,17 @@ export function MenuSection() {
                 <h2 className="text-[15px] font-bold leading-tight">{item.name}</h2>
               </div>
               <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-(--d-ink)/65">{item.description}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-(--d-ink)/10 pt-3 text-sm">
-                <span className="font-bold">{inr(item.price)}</span>
-                <span className="flex items-center gap-3 text-xs text-(--d-ink)/65">
-                  <span className="flex items-center gap-1">
-                    <Clock className="size-3.5" />
-                    {item.prepMinutes} min
-                  </span>
+              <div className="mt-3 border-t border-(--d-ink)/10 pt-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold">{inr(item.price)}</span>
                   <span className="flex items-center text-(--d-accent-text)" aria-label={`Spice ${item.spice} of 3`}>
-                    {item.spice === 0 ? <span className="text-(--d-ink)/45">Mild</span> : Array.from({ length: item.spice }, (_, i) => <Flame key={i} className="size-3.5" />)}
+                    {item.spice === 0 ? <span className="text-xs text-(--d-ink)/45">Mild</span> : Array.from({ length: item.spice }, (_, i) => <Flame key={i} className="size-3.5" />)}
                   </span>
-                </span>
+                </div>
+                <div className="mt-2.5 flex items-center justify-between rounded-xl bg-(--d-soft) px-2.5 py-1.5 text-xs text-(--d-ink)/70">
+                  <span className="flex items-center gap-1.5 whitespace-nowrap font-medium"><Clock className="size-3.5 shrink-0" />Serve (min)</span>
+                  <PrepTime id={item.id} minutes={minutesOf(item)} />
+                </div>
               </div>
             </div>
           </li>

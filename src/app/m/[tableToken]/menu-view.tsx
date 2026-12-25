@@ -16,7 +16,9 @@ import {
 import { FoodPhoto } from "@/components/food-photo";
 import { VegMark } from "@/components/veg-mark";
 import { categories, checkOptions, menu, menuById, optionLabels, type Category, type MenuItem } from "@/lib/menu";
-import { placeOrder, useLastOrderId, useOrder } from "@/lib/order-store";
+import { ThemeButton } from "@/components/theme-button";
+import { useTheme } from "@/lib/use-theme";
+import { placeOrder, useLastOrderId, useOrder, usePrepMinutes } from "@/lib/order-store";
 import { billOf, inr, unitPriceOf } from "@/lib/pricing";
 
 const NOTE_MAX = 200;
@@ -59,7 +61,7 @@ function QtyControl({ name, qty, onAdd, onRemove }: { name: string; qty: number;
 function Spice({ level }: { level: number }) {
   if (level <= 0) return null;
   return (
-    <span title="Spicy" aria-label={`Spice level ${level} of 3`} className="flex text-[#B5502A]">
+    <span title="Spicy" aria-label={`Spice level ${level} of 3`} className="flex text-(--d-accent-text)">
       {Array.from({ length: level }, (_, i) => (
         <Flame key={i} className="size-3" />
       ))}
@@ -92,9 +94,9 @@ function HeroCover() {
 function Logo({ size }: { size: string }) {
   const [failed, setFailed] = useState(false);
   return (
-    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ${size}`}>
+    <span className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-(--d-card) ${size}`}>
       {failed ? (
-        <span className="font-heading text-2xl font-bold text-[#1B2F2A]">P</span>
+        <span className="font-heading text-2xl font-bold text-(--d-ink)">P</span>
       ) : (
         // eslint-disable-next-line @next/next/no-img-element
         <img src="/logo.png" alt="Parosa logo" onError={() => setFailed(true)} className="size-full object-cover" />
@@ -112,7 +114,7 @@ function TrackPill({ id, lifted }: { id: string; lifted: boolean }) {
   return (
     <Link
       href={`/order/${id}`}
-      className={`fixed inset-x-0 z-20 mx-auto flex h-12 w-[calc(100%-2rem)] max-w-[398px] items-center justify-between rounded-full border border-[#1B2F2A]/10 bg-white pl-4 pr-3 shadow-lg transition-[bottom] duration-300 motion-reduce:transition-none ${
+      className={`fixed inset-x-0 z-20 mx-auto flex h-12 w-[calc(100%-2rem)] max-w-[398px] items-center justify-between rounded-full border border-(--d-ink)/10 bg-(--d-card) pl-4 pr-3 shadow-lg transition-[bottom] duration-300 motion-reduce:transition-none ${
         lifted ? "bottom-24" : "bottom-4"
       } ${press}`}
     >
@@ -122,9 +124,9 @@ function TrackPill({ id, lifted }: { id: string; lifted: boolean }) {
           <span className="relative inline-flex size-2.5 rounded-full bg-[#B5502A]" />
         </span>
         <span className="font-semibold">Your order</span>
-        <span className="text-[#1B2F2A]/65">· {trackText[order.status]}</span>
+        <span className="text-(--d-ink)/65">· {trackText[order.status]}</span>
       </span>
-      <span className="text-sm font-semibold text-[#B5502A]">Track →</span>
+      <span className="text-sm font-semibold text-(--d-accent-text)">Track →</span>
     </Link>
   );
 }
@@ -133,10 +135,10 @@ function TrackPill({ id, lifted }: { id: string; lifted: boolean }) {
 const PhotoTint = () => <span aria-hidden className="pointer-events-none absolute inset-0 rounded-2xl bg-[rgba(245,239,226,0.06)]" />;
 
 /** Grid card: photo with prep-time pill and a + button on its corner. */
-function ItemCard({ item, qty, onOpen, onAdd, onRemove }: { item: MenuItem; qty: number; onOpen: () => void; onAdd: () => void; onRemove: () => void }) {
+function ItemCard({ item, qty, minutes, onOpen, onAdd, onRemove }: { item: MenuItem; qty: number; minutes: number; onOpen: () => void; onAdd: () => void; onRemove: () => void }) {
   const customizable = !!item.options?.length; // needs choices first, so + opens the detail sheet
   return (
-    <div className="flex h-full flex-col rounded-3xl bg-white p-2 shadow-sm">
+    <div className="flex h-full flex-col rounded-3xl bg-(--d-card) p-2 shadow-sm">
       <div className="relative shrink-0">
         <FoodPhoto item={item} className="aspect-[4/3] w-full rounded-2xl" />
         <PhotoTint />
@@ -165,14 +167,13 @@ function ItemCard({ item, qty, onOpen, onAdd, onRemove }: { item: MenuItem; qty:
           <span className="mt-0.5"><VegMark veg={item.veg} /></span>
           <span className="text-[15px] font-bold leading-tight">{item.name}</span>
         </span>
-        <span className="mt-1 flex items-center gap-2 text-[11px] font-medium text-[#1B2F2A]/60">
+        <span className="mt-1 flex items-center gap-2 text-[11px] font-medium text-(--d-ink)/60">
           <span className="flex items-center gap-1">
             <Clock className="size-3" />
-            {item.prepMinutes} min
+            {minutes} min
           </span>
           <Spice level={item.spice} />
         </span>
-        <span className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-[#1B2F2A]/65">{item.description}</span>
         <span className="mt-auto pt-2 text-[15px] font-bold">{inr(item.price)}</span>
       </button>
     </div>
@@ -181,6 +182,8 @@ function ItemCard({ item, qty, onOpen, onAdd, onRemove }: { item: MenuItem; qty:
 
 export function MenuView({ table, tableToken }: { table: number; tableToken: string }) {
   const router = useRouter();
+  const minutesOf = usePrepMinutes();
+  const { dark, toggle: toggleTheme } = useTheme();
   // One line per dish + choices: two Butter Chickens with different spice are two lines.
   const [cart, setCart] = useState<Record<string, CartLine>>({});
   const [note, setNote] = useState("");
@@ -284,6 +287,9 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
   const count = cartLines.reduce((a, l) => a + l.qty, 0);
   const qtyOf = (menuId: string) => cartLines.filter((l) => l.menuId === menuId).reduce((a, l) => a + l.qty, 0);
   const { subtotal, gst, total } = billOf(cartLines);
+  // Dishes are cooked side by side, so the order is ready when its slowest dish is. "Typical" is the menu's average.
+  const cartMinutes = Math.max(0, ...cartLines.map((l) => { const m = menuById.get(l.menuId); return m ? minutesOf(m) : 0; }));
+  const typicalWait = Math.max(5, Math.round(menu.reduce((n, m) => n + minutesOf(m), 0) / menu.length / 5) * 5);
   const detail = detailId ? menuById.get(detailId) : undefined;
   const chosenIds = Object.values(choices).flat();
   const detailUnit = detail ? unitPriceOf({ menuId: detail.id, qty: 1, options: chosenIds }) : 0;
@@ -325,11 +331,16 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
   };
 
   return (
-    <div className="min-h-screen bg-[#F5EFE2] text-[#1B2F2A]">
+    <div className="min-h-screen bg-(--d-bg) text-(--d-ink)">
       <div className="relative mx-auto min-h-screen w-full max-w-[430px] pb-32">
         {/* Hero */}
         <header className="relative h-[180px] overflow-hidden rounded-b-[24px] bg-[#1B2F2A] text-white">
           <HeroCover />
+          <ThemeButton
+            dark={dark}
+            onToggle={toggleTheme}
+            className={`absolute right-[3.75rem] top-3 flex size-11 items-center justify-center rounded-full bg-black/30 backdrop-blur hover:bg-black/40 ${press}`}
+          />
           <button
             aria-label={searchOpen ? "Close search" : "Search menu"}
             onClick={() => {
@@ -344,7 +355,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
             <Logo size="size-14" />
             <div className="min-w-0">
               <h1 className="font-heading text-[26px] font-bold leading-tight">Parosa</h1>
-              <p className="mt-0.5 text-xs text-white/80">Open till 11 PM · 20-25 min · Table {table}</p>
+              <p className="mt-0.5 text-xs text-white/80">Open till 11 PM · about {typicalWait} min · Table {table}</p>
             </div>
           </div>
         </header>
@@ -362,6 +373,8 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
             <p className="font-heading text-xl font-bold tracking-tight">Parosa</p>
             <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-medium">Table {table}</span>
           </div>
+          <div className="flex items-center">
+          <ThemeButton dark={dark} onToggle={toggleTheme} className={`flex size-11 items-center justify-center rounded-full hover:bg-white/10 ${press}`} />
           <button
             aria-label={searchOpen ? "Close search" : "Search menu"}
             onClick={() => {
@@ -372,9 +385,10 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
           >
             {searchOpen ? <X className="size-5" /> : <Search className="size-5" />}
           </button>
+          </div>
         </div>
 
-        <div className="sticky top-16 z-10 bg-[#F5EFE2]/95 px-4 py-3 backdrop-blur">
+        <div className="sticky top-16 z-10 bg-(--d-bg)/95 px-4 py-3 backdrop-blur">
           {searchOpen && (
             <input
               autoFocus
@@ -383,7 +397,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search dishes"
               aria-label="Search dishes"
-              className="mb-3 h-11 w-full rounded-full border border-[#1B2F2A]/15 bg-white px-5 text-sm outline-none focus:border-[#B5502A]"
+              className="mb-3 h-11 w-full rounded-full border border-(--d-ink)/15 bg-(--d-card) px-5 text-sm outline-none focus:border-[#B5502A]"
             />
           )}
           <div role="tablist" aria-label="Filters and categories" className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
@@ -392,10 +406,10 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
               aria-checked={vegOnly}
               onClick={() => setVegOnly((v) => !v)}
               className={`flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold ${press} ${
-                vegOnly ? "border-[#2E7D32] bg-[#2E7D32] text-white" : "border-[#1B2F2A]/20 bg-white"
+                vegOnly ? "border-[#2E7D32] bg-[#2E7D32] text-white" : "border-(--d-ink)/20 bg-(--d-card)"
               }`}
             >
-              <span className={`size-2.5 rounded-full ${vegOnly ? "bg-white" : "bg-[#2E7D32]"}`} />
+              <span className={`size-2.5 rounded-full ${vegOnly ? "bg-(--d-card)" : "bg-[#2E7D32]"}`} />
               Veg only
             </button>
             {(hasPopular ? (["Popular", ...categories] as const) : categories).map((c) => (
@@ -405,7 +419,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                 aria-selected={shownActive === c}
                 onClick={() => goTo(c)}
                 className={`h-11 shrink-0 rounded-full px-5 text-sm font-semibold ${press} ${
-                  shownActive === c ? "bg-[#1B2F2A] text-[#F5EFE2]" : "bg-[#E9DFC9] text-[#1B2F2A]/75"
+                  shownActive === c ? "bg-(--d-pill) text-[#F5EFE2]" : "bg-(--d-hover) text-(--d-ink)/75"
                 }`}
               >
                 {c}
@@ -420,7 +434,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
             <ul className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none]">
               {popular.map((item) => (
                 <li key={item.id} className="w-[160px] shrink-0 snap-start">
-                  <ItemCard item={item} qty={qtyOf(item.id)} onOpen={() => openDetail(item.id)} onAdd={() => addLine(item.id, [], 1)} onRemove={() => change(item.id, -1)} />
+                  <ItemCard item={item} qty={qtyOf(item.id)} minutes={minutesOf(item)} onOpen={() => openDetail(item.id)} onAdd={() => addLine(item.id, [], 1)} onRemove={() => change(item.id, -1)} />
                 </li>
               ))}
             </ul>
@@ -433,7 +447,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
             <ul className="grid grid-cols-2 gap-3 px-4">
               {items.map((item) => (
                 <li key={item.id}>
-                  <ItemCard item={item} qty={qtyOf(item.id)} onOpen={() => openDetail(item.id)} onAdd={() => addLine(item.id, [], 1)} onRemove={() => change(item.id, -1)} />
+                  <ItemCard item={item} qty={qtyOf(item.id)} minutes={minutesOf(item)} onOpen={() => openDetail(item.id)} onAdd={() => addLine(item.id, [], 1)} onRemove={() => change(item.id, -1)} />
                 </li>
               ))}
             </ul>
@@ -441,12 +455,12 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
         ))}
 
         {sections.length === 0 && (
-          <p className="px-6 pt-16 text-center text-sm text-[#1B2F2A]/65">
+          <p className="px-6 pt-16 text-center text-sm text-(--d-ink)/65">
             Nothing matches{q ? ` “${query.trim()}”` : ""}{vegOnly ? " in veg" : ""}. Try another search.
           </p>
         )}
 
-        <p className="px-4 pb-2 pt-10 text-center text-xs text-[#1B2F2A]/45">Powered by Parosa</p>
+        <p className="px-4 pb-2 pt-10 text-center text-xs text-(--d-ink)/45">Powered by Parosa</p>
 
         {lastOrderId && <TrackPill id={lastOrderId} lifted={count > 0} />}
 
@@ -475,7 +489,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
         <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
           <SheetContent
             side="bottom"
-            className="mx-auto max-h-[90vh] w-full max-w-[430px] gap-0 overflow-hidden rounded-t-[32px] border-0 bg-[#F5EFE2] p-0 text-[#1B2F2A]"
+            className="mx-auto max-h-[90vh] w-full max-w-[430px] gap-0 overflow-hidden rounded-t-[32px] border-0 bg-(--d-bg) p-0 text-(--d-ink)"
           >
             {detail && (
               <>
@@ -489,18 +503,18 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                       <VegMark veg={detail.veg} />
                       <SheetTitle className="text-xl font-bold">{detail.name}</SheetTitle>
                     </div>
-                    <SheetDescription className="text-sm leading-relaxed text-[#1B2F2A]/70">
+                    <SheetDescription className="text-sm leading-relaxed text-(--d-ink)/70">
                       {detail.description}
                     </SheetDescription>
-                    <p className="flex items-center gap-3 text-lg font-bold">{inr(detail.price)}<span className="flex items-center gap-1 text-sm font-normal text-[#1B2F2A]/65"><Clock className="size-3.5" />{detail.prepMinutes} min</span></p>
+                    <p className="flex items-center gap-3 text-lg font-bold">{inr(detail.price)}<span className="flex items-center gap-1 text-sm font-normal text-(--d-ink)/65"><Clock className="size-3.5" />{minutesOf(detail)} min</span></p>
                   </SheetHeader>
 
                   {(detail.options ?? []).map((g) => (
-                    <fieldset key={g.id} className="mx-4 mb-3 rounded-3xl bg-white p-4">
+                    <fieldset key={g.id} className="mx-4 mb-3 rounded-3xl bg-(--d-card) p-4">
                       <legend className="sr-only">{g.label}</legend>
                       <div className="mb-1 flex items-center justify-between">
                         <p className="text-sm font-bold">{g.label}</p>
-                        <span className="text-xs text-[#1B2F2A]/55">{g.multi ? "Optional" : "Choose 1"}</span>
+                        <span className="text-xs text-(--d-ink)/55">{g.multi ? "Optional" : "Choose 1"}</span>
                       </div>
                       {g.choices.map((c) => {
                         const on = (choices[g.id] ?? []).includes(c.id);
@@ -520,7 +534,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                             />
                             <span className="flex-1">{c.label}</span>
                             {c.price !== 0 && (
-                              <span className="text-[#1B2F2A]/65">{c.price > 0 ? "+" : "−"}{inr(Math.abs(c.price))}</span>
+                              <span className="text-(--d-ink)/65">{c.price > 0 ? "+" : "−"}{inr(Math.abs(c.price))}</span>
                             )}
                           </label>
                         );
@@ -530,8 +544,8 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                 </div>
 
                 {/* Always visible at the bottom, the price follows the choices. */}
-                <div className="flex shrink-0 items-center gap-3 border-t border-[#1B2F2A]/10 bg-[#F5EFE2] p-4">
-                  <div className="flex h-14 items-center rounded-full bg-white shadow-sm">
+                <div className="flex shrink-0 items-center gap-3 border-t border-(--d-ink)/10 bg-(--d-soft) p-4">
+                  <div className="flex h-14 items-center rounded-full bg-(--d-card) shadow-sm">
                     <button
                       aria-label="Decrease quantity"
                       disabled={detailQty <= 1}
@@ -568,18 +582,18 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
         <Sheet open={cartOpen} onOpenChange={setCartOpen}>
           <SheetContent
             side="bottom"
-            className="mx-auto max-h-[88vh] w-full max-w-[430px] gap-0 rounded-t-[32px] border-0 bg-[#F5EFE2] p-0 text-[#1B2F2A]"
+            className="mx-auto max-h-[88vh] w-full max-w-[430px] gap-0 rounded-t-[32px] border-0 bg-(--d-bg) p-0 text-(--d-ink)"
           >
             <SheetHeader className="px-6 pb-3 pt-6">
               <SheetTitle className="font-heading text-2xl font-bold">Your cart</SheetTitle>
-              <SheetDescription className="text-[#1B2F2A]/65">Parosa · Table {table}</SheetDescription>
+              <SheetDescription className="text-(--d-ink)/65">Parosa · Table {table}</SheetDescription>
             </SheetHeader>
 
             <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">
               {cartLines.length === 0 ? (
                 <div className="flex flex-col items-center py-8 text-center">
                   <p className="text-lg font-semibold">Your cart is empty</p>
-                  <p className="mt-1 text-sm text-[#1B2F2A]/65">Add something tasty from the menu.</p>
+                  <p className="mt-1 text-sm text-(--d-ink)/65">Add something tasty from the menu.</p>
                   <Button
                     onClick={() => setCartOpen(false)}
                     className="mt-5 h-11 rounded-full bg-[#B5502A] px-8 text-sm font-semibold text-white hover:bg-[#9d4423]"
@@ -594,11 +608,11 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                       const item = menuById.get(line.menuId)!;
                       const extras = optionLabels(line.menuId, line.options);
                       return (
-                        <li key={line.key} className="flex items-center justify-between gap-3 rounded-3xl bg-white p-3 pl-4">
+                        <li key={line.key} className="flex items-center justify-between gap-3 rounded-3xl bg-(--d-card) p-3 pl-4">
                           <div className="min-w-0">
                             <p className="truncate text-[15px] font-semibold">{item.name}</p>
-                            {extras.length > 0 && <p className="text-xs leading-4 text-[#1B2F2A]/60">{extras.join(" · ")}</p>}
-                            <p className="text-sm text-[#1B2F2A]/65">{inr(unitPriceOf(line) * line.qty)}</p>
+                            {extras.length > 0 && <p className="text-xs leading-4 text-(--d-ink)/60">{extras.join(" · ")}</p>}
+                            <p className="text-sm text-(--d-ink)/65">{inr(unitPriceOf(line) * line.qty)}</p>
                           </div>
                           <QtyControl name={item.name} qty={line.qty} onAdd={() => change(line.key, 1)} onRemove={() => change(line.key, -1)} />
                         </li>
@@ -606,7 +620,7 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                     })}
                   </ul>
 
-                  <div className="rounded-3xl bg-white p-4">
+                  <div className="rounded-3xl bg-(--d-card) p-4">
                     <label htmlFor="kitchen-note" className="text-sm font-semibold">
                       Note for the kitchen
                     </label>
@@ -616,17 +630,17 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
                       maxLength={NOTE_MAX}
                       onChange={(e) => setNote(e.target.value)}
                       placeholder="Less spicy, no onions…"
-                      className="mt-2 min-h-20 resize-none rounded-2xl border-[#1B2F2A]/15 bg-[#F5EFE2]/50"
+                      className="mt-2 min-h-20 resize-none rounded-2xl border-(--d-ink)/15 bg-(--d-soft)/50"
                     />
-                    <p className="mt-1 text-right text-xs text-[#1B2F2A]/55">
+                    <p className="mt-1 text-right text-xs text-(--d-ink)/55">
                       {note.length}/{NOTE_MAX}
                     </p>
                   </div>
 
-                  <dl className="space-y-1.5 rounded-3xl bg-white p-4 text-sm">
+                  <dl className="space-y-1.5 rounded-3xl bg-(--d-card) p-4 text-sm">
                     <div className="flex justify-between"><dt>Subtotal</dt><dd>{inr(subtotal)}</dd></div>
                     <div className="flex justify-between"><dt>GST (5%)</dt><dd>{inr(gst)}</dd></div>
-                    <div className="flex justify-between border-t border-[#1B2F2A]/10 pt-2 text-base font-bold">
+                    <div className="flex justify-between border-t border-(--d-ink)/10 pt-2 text-base font-bold">
                       <dt>Total</dt><dd>{inr(total)}</dd>
                     </div>
                   </dl>
@@ -635,7 +649,13 @@ export function MenuView({ table, tableToken }: { table: number; tableToken: str
             </div>
 
             <div className="p-4 pt-2">
-              {error && <p role="alert" className="mb-2 text-center text-sm font-medium text-red-700">{error}</p>}
+              {error && <p role="alert" className="mb-2 text-center text-sm font-medium text-red-700 dash-dark:text-red-300">{error}</p>}
+              {cartLines.length > 0 && (
+                <p className="mb-2 flex items-center justify-center gap-1.5 text-center text-sm text-(--d-ink)/70">
+                  <Clock className="size-4" />
+                  Ready in about <span className="font-semibold text-(--d-ink)">{cartMinutes} min</span>
+                </p>
+              )}
               <Button
                 onClick={submit}
                 disabled={cartLines.length === 0 || submitting}

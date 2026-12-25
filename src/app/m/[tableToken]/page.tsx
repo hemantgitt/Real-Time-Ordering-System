@@ -21,7 +21,7 @@ async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
   const table = await getTable(decodeURIComponent(tableToken));
   if (!table) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F5EFE2] p-8 text-center text-[#1B2F2A]">
+      <main className="flex min-h-screen items-center justify-center bg-(--d-bg) p-8 text-center text-(--d-ink)">
         <div>
           <BrandLogo className="mx-auto mb-3 size-16" />
           <h1 className="font-heading text-2xl font-bold">Parosa</h1>
@@ -35,8 +35,10 @@ async function Menu({ params }: { params: Promise<{ tableToken: string }> }) {
 
 export default function MenuPage({ params }: { params: Promise<{ tableToken: string }> }) {
   return (
-    <Suspense fallback={<MenuSkeleton />}>
-      <Menu params={params} />
-    </Suspense>
+    <>
+      <Suspense fallback={<MenuSkeleton />}>
+        <Menu params={params} />
+      </Suspense>
+    </>
   );
 }
