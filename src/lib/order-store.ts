@@ -265,6 +265,9 @@ export async function placeOrder(input: {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
+  }).catch(() => {
+    // No signal. The same requestId is kept, so trying again can never create two orders.
+    throw new Error("No internet connection. Please check your network and try again.");
   });
   if (!res.ok) throw new Error((await res.json().catch(() => null))?.error ?? "Could not place order");
   const order = fromApi((await res.json()) as ApiOrder);

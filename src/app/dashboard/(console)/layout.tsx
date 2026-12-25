@@ -8,6 +8,8 @@ export const metadata: Metadata = { title: "Parosa — Dashboard" };
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
+      {/* Applies a saved dark theme before the first paint. */}
+      <script dangerouslySetInnerHTML={{ __html: `try{if(localStorage.getItem("parosa-theme")==="dark")document.documentElement.classList.add("dash-dark")}catch(e){}` }} />
       <DashboardView />
       {children}
     </>

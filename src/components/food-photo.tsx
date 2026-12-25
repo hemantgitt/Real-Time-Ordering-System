@@ -15,9 +15,9 @@ export function FoodPhoto({
 }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className={`shrink-0 overflow-hidden bg-[#E9DFC9] ${className}`}>
+    <div className={`shrink-0 overflow-hidden bg-(--d-hover) ${className}`}>
       {failed || !item.image ? (
-        <div className={`flex size-full items-center justify-center bg-[#F5EFE2] font-bold text-[#1B2F2A]/45 ${letterClass}`}>
+        <div className={`flex size-full items-center justify-center bg-(--d-soft) font-bold text-(--d-ink)/45 ${letterClass}`}>
           {item.name.charAt(0)}
         </div>
       ) : (
