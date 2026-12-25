@@ -170,12 +170,12 @@ export function QrCentre({ tables: loaded }: { tables: Table[] | null }) {
     a.download = `table-${picked.id}-qr.png`;
     a.click();
   };
-  const tool = "flex h-10 items-center gap-2 rounded-full border border-[#1B2F2A]/20 bg-white px-4 text-sm font-semibold hover:bg-[#E9DFC9] disabled:opacity-50";
+  const tool = "flex h-10 items-center gap-2 rounded-full border border-(--d-ink)/20 bg-(--d-card) px-4 text-sm font-semibold hover:bg-(--d-hover) disabled:opacity-50";
 
   const pages = Array.from({ length: Math.ceil(tables.length / 4) }, (_, i) => tables.slice(i * 4, i * 4 + 4));
 
   return (
-    <div className="text-[#1B2F2A]" data-only={only ?? undefined}>
+    <div className="text-(--d-ink)" data-only={only ?? undefined}>
       <style>{`
         .qr-mark { display: none; }
         @media print {
@@ -208,7 +208,7 @@ export function QrCentre({ tables: loaded }: { tables: Table[] | null }) {
       <header className="qr-hide mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-heading text-3xl font-bold">Table QR codes</h1>
-          <p className="mt-1 text-sm text-[#1B2F2A]/65">Each code opens the menu for one table. Print them and place one on every table.</p>
+          <p className="mt-1 text-sm text-(--d-ink)/65">Each code opens the menu for one table. Print them and place one on every table.</p>
         </div>
         <div className="flex gap-3">
           <button onClick={() => print(null)} className="flex h-11 items-center gap-2 rounded-full bg-[#B5502A] px-6 text-sm font-semibold text-white hover:bg-[#9d4423]">
@@ -218,20 +218,20 @@ export function QrCentre({ tables: loaded }: { tables: Table[] | null }) {
         </div>
       </header>
 
-      <section aria-label="Single table tools" className="qr-hide mb-6 flex flex-wrap items-center gap-3 rounded-[20px] border border-[rgba(27,47,42,0.06)] bg-white p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <section aria-label="Single table tools" className="qr-hide mb-6 flex flex-wrap items-center gap-3 rounded-[20px] border border-(--d-border) bg-(--d-card) p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
         <label htmlFor="pick-table" className="text-sm font-semibold">Table</label>
         <div className="relative">
           <select
             id="pick-table"
             value={pick}
             onChange={(e) => setPick(Number(e.target.value))}
-            className={`h-10 cursor-pointer appearance-none rounded-full border border-[#1B2F2A]/20 bg-[#F5EFE2] pl-4 pr-10 text-sm font-semibold ${NUM}`}
+            className={`h-10 cursor-pointer appearance-none rounded-full border border-(--d-ink)/20 bg-(--d-soft) pl-4 pr-10 text-sm font-semibold ${NUM}`}
           >
             {tables.map((t) => (
               <option key={t.id} value={t.id}>Table {t.id}</option>
             ))}
           </select>
-          <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-[#1B2F2A]/70" />
+          <ChevronDown aria-hidden className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-(--d-ink)/70" />
         </div>
         <button onClick={copy} disabled={!picked || !base} className={tool}><Copy className="size-4" />Copy link</button>
         <button onClick={download} disabled={!picked || !base} className={tool}><Download className="size-4" />Download PNG</button>
@@ -241,7 +241,7 @@ export function QrCentre({ tables: loaded }: { tables: Table[] | null }) {
       {loaded === null && (
         <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading tables">
           {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="aspect-[3/4] rounded-3xl bg-white" />
+            <Skeleton key={i} className="aspect-[3/4] rounded-3xl bg-(--d-card)" />
           ))}
         </div>
       )}

@@ -3,6 +3,7 @@
 @import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
+@custom-variant dash-dark (&:where(.dash-dark, .dash-dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -140,7 +141,45 @@
   from { opacity: 0; transform: translateY(-14px); }
   to { opacity: 1; transform: translateY(0); }
 }
+@keyframes card-land {
+  from { opacity: 0.5; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card-land { animation: none !important; }
+}
 @keyframes order-ring {
   0%, 60% { box-shadow: 0 0 0 3px rgba(181, 80, 42, 0.75); }
   100% { box-shadow: 0 0 0 3px rgba(181, 80, 42, 0); }
+}
+
+/* Staff dashboard colours. Light is the default; the dashboard adds .dash-dark to <html> for dark mode. */
+:root {
+  --d-bg: #F5EFE2;
+  --d-card: #ffffff;
+  --d-soft: #F5EFE2;
+  --d-border: #E6DCC6;
+  --d-col: #EAE2D0;
+  --d-hover: #E9DFC9;
+  --d-hl: #E3D6BC;
+  --d-ink: #1B2F2A;
+  --d-pill: #1B2F2A;
+  --d-accent-text: #B5502A;
+  --d-muted: rgba(27, 47, 42, 0.65);
+  --d-grid: rgba(27, 47, 42, 0.08);
+}
+.dash-dark {
+  --d-bg: #0D1512;
+  --d-card: #15211D;
+  --d-soft: #1E2D28;
+  --d-border: #263630;
+  --d-col: #101B17;
+  --d-hover: #26372F;
+  --d-hl: #1F3129;
+  --d-ink: #EAE5D8;
+  --d-pill: #2D4A40;
+  --d-accent-text: #EB8B63;
+  --d-muted: rgba(234, 229, 216, 0.65);
+  --d-grid: rgba(234, 229, 216, 0.08);
+  color-scheme: dark;
 }

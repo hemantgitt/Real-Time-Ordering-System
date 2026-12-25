@@ -12,9 +12,9 @@ import { clearTable, type StoredOrder, type TableInfo } from "@/lib/order-store"
 // free = nobody seated, progress = seated and food on the way, occupied = seated, waiting for the bill.
 type State = "free" | "progress" | "occupied";
 const look: Record<State, { label: string; tile: string; dot: string }> = {
-  free: { label: "Free", tile: "bg-white", dot: "bg-emerald-500" },
-  progress: { label: "Occupied", tile: "bg-white ring-2 ring-[#B5502A]", dot: "bg-[#B5502A]" },
-  occupied: { label: "Needs bill", tile: "bg-[#1B2F2A] text-[#F5EFE2]", dot: "bg-amber-400" },
+  free: { label: "Free", tile: "bg-(--d-card)", dot: "bg-emerald-500" },
+  progress: { label: "Occupied", tile: "bg-(--d-card) ring-2 ring-[#B5502A]", dot: "bg-[#B5502A]" },
+  occupied: { label: "Needs bill", tile: "bg-(--d-pill) text-[#F5EFE2]", dot: "bg-amber-400" },
 };
 const stage: Record<string, string> = { new: "New order", preparing: "Preparing", ready: "Ready to serve" };
 const stageRank: Record<string, number> = { new: 3, preparing: 2, ready: 1 };
@@ -34,7 +34,7 @@ function Modal({ open, onClose, title, children }: { open: boolean; onClose: () 
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/30 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,380px)] -translate-x-1/2 -translate-y-1/2 rounded-[20px] bg-white p-6 text-[#1B2F2A] shadow-xl transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
+        <Dialog.Popup className="fixed left-1/2 top-1/2 z-50 w-[min(92vw,380px)] -translate-x-1/2 -translate-y-1/2 rounded-[20px] bg-(--d-card) p-6 text-(--d-ink) shadow-xl transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0">
           <Dialog.Title className="font-heading text-xl font-bold">{title}</Dialog.Title>
           {children}
         </Dialog.Popup>
@@ -68,7 +68,7 @@ function QrDialog({ table, onClose }: { table: { id: number; token: string } | n
   };
   return (
     <Modal open={!!table} onClose={onClose} title={`Table ${id ?? ""} QR code`}>
-      <div className="mt-4 flex aspect-square items-center justify-center rounded-2xl bg-[#F5EFE2]">
+      <div className="mt-4 flex aspect-square items-center justify-center rounded-2xl bg-(--d-soft)">
         {png ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={png} alt={`QR code for table ${id}`} className="size-full rounded-2xl p-3" />
@@ -81,7 +81,7 @@ function QrDialog({ table, onClose }: { table: { id: number; token: string } | n
           href={png}
           download={`table-${id}-qr.png`}
           aria-disabled={!png}
-          className={`flex h-11 flex-1 items-center justify-center rounded-full border border-[#1B2F2A]/20 text-sm font-semibold hover:bg-[#F5EFE2] ${png ? "" : "pointer-events-none opacity-50"}`}
+          className={`flex h-11 flex-1 items-center justify-center rounded-full border border-(--d-ink)/20 text-sm font-semibold hover:bg-(--d-soft) ${png ? "" : "pointer-events-none opacity-50"}`}
         >
           Download
         </a>
@@ -161,12 +161,12 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
       <div aria-busy="true" aria-label="Loading tables">
         <div className="mb-5 flex gap-3">
           {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-9 w-28 rounded-full bg-white" />
+            <Skeleton key={i} className="h-9 w-28 rounded-full bg-(--d-card)" />
           ))}
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
-            <Skeleton key={i} className="h-[120px] rounded-3xl bg-white" />
+            <Skeleton key={i} className="h-[120px] rounded-3xl bg-(--d-card)" />
           ))}
         </div>
       </div>
@@ -177,21 +177,21 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 md:gap-4">
         <ul className="flex flex-wrap gap-2">
           {(["free", "progress", "occupied"] as State[]).map((s) => (
-            <li key={s} className="flex items-center gap-2 rounded-full bg-white px-3.5 py-1.5 text-sm font-medium shadow-sm">
+            <li key={s} className="flex items-center gap-2 rounded-full bg-(--d-card) px-3.5 py-1.5 text-sm font-medium shadow-sm">
               <span className={`size-2.5 rounded-full ${look[s].dot}`} />
               {look[s].label}
               <span className="font-bold tabular-nums">{count(s)}</span>
             </li>
           ))}
         </ul>
-        <div role="tablist" aria-label="Zone" className="flex gap-1 rounded-full bg-[#E9DFC9]/70 p-1">
+        <div role="tablist" aria-label="Zone" className="flex gap-1 rounded-full bg-(--d-hover)/70 p-1">
           {(["All", "Indoor", "Terrace"] as const).map((z) => (
             <button
               key={z}
               role="tab"
               aria-selected={zone === z}
               onClick={() => setZone(z)}
-              className={`h-8 rounded-full px-4 text-sm font-semibold ${zone === z ? "bg-[#1B2F2A] text-[#F5EFE2]" : "text-[#1B2F2A]/70 hover:bg-white/60"}`}
+              className={`h-8 rounded-full px-4 text-sm font-semibold ${zone === z ? "bg-(--d-pill) text-[#F5EFE2]" : "text-(--d-ink)/70 hover:bg-white/60"}`}
             >
               {z}
             </button>
@@ -203,19 +203,19 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
         {shown.map((t) => {
           if (t.state === "free")
             return (
-              <li key={t.id} className="group relative flex h-[120px] flex-col justify-between rounded-3xl bg-white p-4 shadow-sm">
+              <li key={t.id} className="group relative flex h-[120px] flex-col justify-between rounded-3xl bg-(--d-card) p-4 shadow-sm">
                 <div className="flex items-start justify-between">
                   <span className={`font-heading text-3xl font-bold ${NUM}`}>{t.id}</span>
                   <span aria-label="Free" title="Free" className="mt-2 size-2.5 rounded-full bg-emerald-500" />
                 </div>
-                <div className="text-xs leading-5 text-[#1B2F2A]/60">
+                <div className="text-xs leading-5 text-(--d-ink)/60">
                   <p>{seatsOf(t.id)} seats</p>
                   <p>{zoneOf(t.id)}</p>
                 </div>
                 <button
                   aria-label={`Show QR code for table ${t.id}`}
                   onClick={() => setQrFor({ id: t.id, token: t.token })}
-                  className="absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full bg-[#F5EFE2] text-[#1B2F2A]/70 transition-opacity hover:bg-[#E9DFC9] focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+                  className="absolute bottom-3 right-3 flex size-8 items-center justify-center rounded-full bg-(--d-soft) text-(--d-ink)/70 transition-opacity hover:bg-(--d-hover) focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
                 >
                   <QrCode className="size-4" />
                 </button>
@@ -228,24 +228,24 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
             <li key={t.id} className={`flex min-h-44 flex-col justify-between rounded-3xl p-4 sm:p-5 shadow-sm ${look[t.state].tile}`}>
               <div className="flex items-start justify-between">
                 <span className={`font-heading text-3xl font-bold ${NUM}`}>{t.id}</span>
-                <span className={`flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${dark ? "bg-white/15" : "bg-[#F5EFE2]"}`}>
+                <span className={`flex items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold ${dark ? "bg-white/15" : "bg-(--d-soft)"}`}>
                   <span className={`size-2 rounded-full ${look[t.state].dot}`} />
                   {look[t.state].label}
                 </span>
               </div>
 
               {t.state === "progress" && (
-                <div className="text-sm text-[#1B2F2A]/65">
+                <div className="text-sm text-(--d-ink)/65">
                   <p className="flex items-center justify-between">
                     <span>
                       {stage[t.lead.status]} · {t.live.length} {t.live.length === 1 ? "order" : "orders"}
                     </span>
-                    <span className="text-base font-bold text-[#1B2F2A]">{inr(t.bill)}</span>
+                    <span className="text-base font-bold text-(--d-ink)">{inr(t.bill)}</span>
                   </p>
                   {t.party.length > 0 && (
                     <button
                       onClick={() => printBill(t.id, t.party)}
-                      className="mt-3 h-10 w-full rounded-full border border-[#1B2F2A]/20 text-sm font-semibold hover:bg-[#F5EFE2]"
+                      className="mt-3 h-10 w-full rounded-full border border-(--d-ink)/20 text-sm font-semibold hover:bg-(--d-soft)"
                     >
                       Print bill
                     </button>
@@ -289,9 +289,9 @@ export function TablesSection({ tables, orders, now }: { tables: TableInfo[] | n
       <QrDialog table={qrFor} onClose={() => setQrFor(null)} />
 
       <Modal open={confirmId !== null} onClose={() => busy === null && setConfirmId(null)} title={`Clear Table ${confirmId ?? ""}?`}>
-        <p className="mt-2 text-sm text-[#1B2F2A]/70">The bill will be marked as paid.</p>
+        <p className="mt-2 text-sm text-(--d-ink)/70">The bill will be marked as paid.</p>
         <div className="mt-5 flex justify-end gap-2">
-          <button onClick={() => setConfirmId(null)} disabled={busy !== null} className="h-11 rounded-full px-5 text-sm font-semibold text-[#1B2F2A]/70 hover:bg-[#F5EFE2]">
+          <button onClick={() => setConfirmId(null)} disabled={busy !== null} className="h-11 rounded-full px-5 text-sm font-semibold text-(--d-ink)/70 hover:bg-(--d-soft)">
             Cancel
           </button>
           <button

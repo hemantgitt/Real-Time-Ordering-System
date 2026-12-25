@@ -21,7 +21,7 @@ export function MenuSection() {
               key={c}
               onClick={() => setFilter(c)}
               className={`h-10 shrink-0 rounded-full px-5 text-sm font-semibold ${
-                filter === c ? "bg-[#1B2F2A] text-[#F5EFE2]" : "bg-white text-[#1B2F2A]/75 hover:bg-[#E9DFC9]"
+                filter === c ? "bg-(--d-pill) text-[#F5EFE2]" : "bg-(--d-card) text-(--d-ink)/75 hover:bg-(--d-hover)"
               }`}
             >
               {c} <span className="ml-1 opacity-60">{n}</span>
@@ -32,7 +32,7 @@ export function MenuSection() {
 
       <ul className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {items.map((item) => (
-          <li key={item.id} className="rounded-3xl bg-white p-3 shadow-sm">
+          <li key={item.id} className="rounded-3xl bg-(--d-card) p-3 shadow-sm">
             <FoodPhoto item={item} className="aspect-[4/3] w-full rounded-2xl" />
             <div className="px-1 pb-1 pt-3">
               <div className="flex items-start gap-2">
@@ -41,16 +41,16 @@ export function MenuSection() {
                 </span>
                 <h2 className="text-[15px] font-bold leading-tight">{item.name}</h2>
               </div>
-              <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-[#1B2F2A]/65">{item.description}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-[#1B2F2A]/10 pt-3 text-sm">
+              <p className="mt-1 line-clamp-2 min-h-8 text-xs leading-4 text-(--d-ink)/65">{item.description}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-(--d-ink)/10 pt-3 text-sm">
                 <span className="font-bold">{inr(item.price)}</span>
-                <span className="flex items-center gap-3 text-xs text-[#1B2F2A]/65">
+                <span className="flex items-center gap-3 text-xs text-(--d-ink)/65">
                   <span className="flex items-center gap-1">
                     <Clock className="size-3.5" />
                     {item.prepMinutes} min
                   </span>
-                  <span className="flex items-center text-[#B5502A]" aria-label={`Spice ${item.spice} of 3`}>
-                    {item.spice === 0 ? <span className="text-[#1B2F2A]/45">Mild</span> : Array.from({ length: item.spice }, (_, i) => <Flame key={i} className="size-3.5" />)}
+                  <span className="flex items-center text-(--d-accent-text)" aria-label={`Spice ${item.spice} of 3`}>
+                    {item.spice === 0 ? <span className="text-(--d-ink)/45">Mild</span> : Array.from({ length: item.spice }, (_, i) => <Flame key={i} className="size-3.5" />)}
                   </span>
                 </span>
               </div>
